@@ -49,7 +49,7 @@ template {
   source = "/etc/consul-template/templates/ovn/ovsdb-server-cert.ctmpl"
   destination = "/etc/ovn-ovsdb/ovsdb-server-cert.ctmpl.rendered"
   create_dest_dirs = false
-  perms = "0644"
+  perms = "0600"
   exec {
     command = "sudo systemctl reload-or-restart ovn-central || true"
   }
@@ -60,7 +60,7 @@ template {
   source = "/etc/consul-template/templates/ovn/ovsdb-user-northd.ctmpl"
   destination = "/etc/ovn-ovsdb/ovsdb-user-northd.ctmpl.rendered"
   create_dest_dirs = false
-  perms = "0644"
+  perms = "0600"
   exec {
     command = "sudo systemctl reload-or-restart ovn-central || true"
   }

@@ -60,7 +60,7 @@ template {
   source = "/etc/consul-template/templates/rabbitmq/rabbitmq-cluster-cli.ctmpl"
   destination = "/etc/rabbitmq/rabbitmq-cluster-cli.rendered"
   create_dest_dirs = false
-  perms = "0644"
+  perms = "0600"
   exec {
     command = "sudo systemctl reload-or-restart rabbitmq-server || true"
   }

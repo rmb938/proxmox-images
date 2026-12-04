@@ -46,7 +46,7 @@ template {
   source = "/etc/consul-template/templates/haproxy/step-x5c.ctmpl"
   destination = "/etc/haproxy/step-x5c.rendered"
   create_dest_dirs = false
-  perms = "0644"
+  perms = "0600"
   exec {
     command = "sudo systemctl reload-or-restart haproxy || true"
   }
