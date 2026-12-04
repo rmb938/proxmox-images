@@ -166,7 +166,7 @@
       step ca rekey /etc/patroni/postgres-server.crt
       /etc/patroni/postgres-server.key
       --kty EC --crv P-384
-      --ca-url{{ step_ca_url }}
+      --ca-url {{ step_ca_url }}
       --root /usr/local/share/ca-certificates/smallstep-homelab-prod.crt
       --force --expires-in 720h --exec "systemctl try-reload-or-restart patroni"
     state: present
