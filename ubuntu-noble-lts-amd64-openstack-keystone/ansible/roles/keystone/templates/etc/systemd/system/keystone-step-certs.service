@@ -18,7 +18,7 @@ After=vault-step-certs.service
 Type=oneshot
 RemainAfterExit=yes
 
-ExecStart=/usr/bin/step ca certificate ${HOSTNAME} /etc/keystone/keystone-public.crt /etc/keystone/keystone-public.key --ca-url {{ step_ra_acme_url }} --root /usr/local/share/ca-certificates/smallstep-homelab-prod.crt
+ExecStart=/usr/bin/step ca certificate ${HOSTNAME} /etc/keystone/keystone-public.crt /etc/keystone/keystone-public.key --kty EC --crv P-384 --ca-url {{ step_ra_acme_url }} --root /usr/local/share/ca-certificates/smallstep-homelab-prod.crt
 ExecStart=/usr/bin/chown keystone:keystone /etc/keystone/keystone-public.crt /etc/keystone/keystone-public.key
 KillMode=process
 KillSignal=SIGINT

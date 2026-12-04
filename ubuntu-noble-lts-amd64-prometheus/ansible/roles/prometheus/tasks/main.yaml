@@ -149,7 +149,8 @@
     job: >-
       step ca rekey /etc/prometheus/tls/prometheus.crt
       /etc/prometheus/tls/prometheus.key
-      --ca-url {{ step_ca_url }}
+      --kty EC --crv P-384
+      --ca-url{{ step_ca_url }}
       --root /usr/local/share/ca-certificates/smallstep-homelab-prod.crt
       --force --expires-in 720h --exec "systemctl try-reload-or-restart prometheus"
     state: present

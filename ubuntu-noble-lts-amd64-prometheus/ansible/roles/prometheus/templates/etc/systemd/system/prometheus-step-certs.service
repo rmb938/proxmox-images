@@ -18,7 +18,7 @@ After=vault-step-certs.service
 Type=oneshot
 RemainAfterExit=yes
 
-ExecStart=/usr/bin/step ca certificate ${HOSTNAME} /etc/prometheus/tls/prometheus.crt /etc/prometheus/tls/prometheus.key --ca-url {{ step_ra_acme_url }} --root /usr/local/share/ca-certificates/smallstep-homelab-prod.crt
+ExecStart=/usr/bin/step ca certificate ${HOSTNAME} /etc/prometheus/tls/prometheus.crt /etc/prometheus/tls/prometheus.key --kty EC --crv P-384 --ca-url {{ step_ra_acme_url }} --root /usr/local/share/ca-certificates/smallstep-homelab-prod.crt
 ExecStart=/usr/bin/chown prometheus:prometheus /etc/prometheus/tls/prometheus.crt /etc/prometheus/tls/prometheus.key
 KillMode=process
 KillSignal=SIGINT
