@@ -197,7 +197,8 @@
     job: >-
       step ca rekey /etc/placement/placement-public.crt
       /etc/placement/placement-public.key
-      --ca-url https://step-ca.us-homelab1.hl.rmb938.me
+      --kty EC --crv P-384
+      --ca-urlhttps://step-ca.us-homelab1.hl.rmb938.me
       --root /usr/local/share/ca-certificates/smallstep-homelab-prod.crt
       --force --expires-in 720h --exec "systemctl try-reload-or-restart apache2"
     state: present

@@ -18,7 +18,7 @@ After=vault-step-certs.service
 Type=oneshot
 RemainAfterExit=yes
 
-ExecStart=/usr/bin/step ca certificate *.haproxy.us-homelab1.hl.rmb938.me /etc/ssl/private/haproxy.crt /etc/ssl/private/haproxy.crt.key --ca-url {{ step_ra_acme_url }} --x5c-cert=/etc/haproxy/step-x5c.crt --x5c-key=/etc/haproxy/step-x5c.key --root /usr/local/share/ca-certificates/smallstep-homelab-prod.crt
+ExecStart=/usr/bin/step ca certificate *.haproxy.us-homelab1.hl.rmb938.me /etc/ssl/private/haproxy.crt /etc/ssl/private/haproxy.crt.key --kty EC --crv P-384 --ca-url {{ step_ra_acme_url }} --x5c-cert=/etc/haproxy/step-x5c.crt --x5c-key=/etc/haproxy/step-x5c.key --root /usr/local/share/ca-certificates/smallstep-homelab-prod.crt
 KillMode=process
 KillSignal=SIGINT
 
