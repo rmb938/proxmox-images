@@ -21,6 +21,8 @@
           # x_forwarded_for_client_cert_header="X-SSL-Client-Cert"
           # x_forwarded_for_client_cert_header_decoders="BASE64"
 
+          # Strip any client-supplied cert header so only the cert haproxy verified is forwarded.
+          - http-request del-header X-SSL-Client-Cert
           - http-request lua.clientcert "req"
           - http-response lua.clientcert "res"
 
