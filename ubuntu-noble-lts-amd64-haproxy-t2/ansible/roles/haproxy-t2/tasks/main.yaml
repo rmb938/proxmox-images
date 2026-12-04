@@ -142,7 +142,7 @@
       step ca rekey /etc/ssl/private/haproxy.crt
       /etc/ssl/private/haproxy.crt.key
       --kty EC --crv P-384
-      --ca-url{{ step_ca_url }}
+      --ca-url {{ step_ca_url }}
       --root /usr/local/share/ca-certificates/smallstep-homelab-prod.crt
       --force --expires-in 720h --exec "systemctl try-reload-or-restart haproxy"
     state: present

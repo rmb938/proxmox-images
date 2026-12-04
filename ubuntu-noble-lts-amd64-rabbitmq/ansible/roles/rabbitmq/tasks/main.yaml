@@ -132,7 +132,7 @@
       step ca rekey /etc/rabbitmq/rabbitmq-cluster-server.crt
       /etc/rabbitmq/rabbitmq-cluster-server.key
       --kty EC --crv P-384
-      --ca-urlhttps://step-ca.us-homelab1.hl.rmb938.me
+      --ca-url https://step-ca.us-homelab1.hl.rmb938.me
       --root /usr/local/share/ca-certificates/smallstep-homelab-prod.crt
       --force --expires-in 720h --exec "systemctl try-reload-or-restart rabbitmq-server"
     state: present
