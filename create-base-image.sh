@@ -56,7 +56,8 @@ name="${FAMILY}-${build_unix}"
 echo "Creating VM ${vmid} (${name}) on ${node}"
 
 qm create "${vmid}" --name "${name}" --ostype l26 \
-  --machine q35 --bios ovmf --cores 1 --memory 2048 \
+  --machine q35 --bios ovmf --cpu host --cores 1 --memory 2048 \
+  --rng0 source=/dev/urandom \
   --scsihw virtio-scsi-single --net0 "virtio,bridge=${BRIDGE}" \
   --agent enabled=1 --serial0 socket --vga serial0 \
   --tags "image;family-${FAMILY};build-date-${build_timestamp//:/-}"

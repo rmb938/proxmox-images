@@ -15,8 +15,8 @@ apt install -y libguestfs-tools jq   # once, for virt-customize and jq
 ```
 
 It downloads and verifies the cloud image, installs qemu-guest-agent, resets
-cloud-init and machine-id (to prevent DHCP issues), creates an OVMF/q35 VM with an
-EFI disk, cloud-init drive and imported disk, converts it to a template, and tags it
+cloud-init and machine-id (to prevent DHCP issues), creates an OVMF/q35 VM (CPU type
+`host`, VirtIO RNG) with an EFI disk, cloud-init drive and imported disk, converts it to a template, and tags it
 `latest` in the family. Re-run it to update the base to the current cloud image; the
 5 newest templates are kept.
 
