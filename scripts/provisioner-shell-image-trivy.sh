@@ -5,6 +5,10 @@ set -exuo pipefail
 # Remove fwup keys, we don't need these anyway.
 sudo rm -rf /var/lib/fwupd/pki/*
 
+# CIS 6.1.6: useradd/usermod in image roles (after rmb938.bootstrap) rewrite
+# /etc/passwd- as 0644. Done here, before the trivy and CIS scans run.
+sudo chmod 0600 /etc/passwd-
+
 # Trivy for scanning for Vulns, installing manually in /tmp so it isn't left around.
 # TODO: Not doing '--exit-code 1' on the trivy binary because it detects old kernel versions and fails https://github.com/aquasecurity/trivy/issues/3764.
 #    Old kernels are now purged by rmb938.bootstrap after its first-upgrade reboot, so this may be possible now.
