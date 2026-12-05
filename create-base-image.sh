@@ -16,7 +16,10 @@ IMAGE_BASE_URL="${IMAGE_BASE_URL:-https://cloud-images.ubuntu.com/noble/current}
 IMAGE_FILE="${IMAGE_FILE:-noble-server-cloudimg-amd64.img}"
 STORAGE="${STORAGE:-freenas-nfs}"
 BRIDGE="${BRIDGE:-vmbr0v52}"
-DISK_SIZE="${DISK_SIZE:-}" # optional, e.g. 10G. Empty keeps the cloud image size.
+# The cloud image disk is ~3.5G, too small for the image builds. cloud-init
+# grows the root filesystem to fill the disk on first boot. Empty keeps the
+# cloud image size.
+DISK_SIZE="${DISK_SIZE-10G}"
 EFIDISK_OPTS="${EFIDISK_OPTS:-efitype=4m,pre-enrolled-keys=1}"
 KEEP="${KEEP:-5}"
 
