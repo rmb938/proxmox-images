@@ -5,7 +5,7 @@ set -exuo pipefail
 # Remove fwup keys, we don't need these anyway.
 sudo rm -rf /var/lib/fwupd/pki/*
 
-# CIS 6.1.6: useradd/usermod in image roles (after rmb938.bootstrap) rewrite
+# CIS 7.1.2: useradd/usermod in image roles (after rmb938.bootstrap) rewrite
 # /etc/passwd- as 0644. Done here, before the trivy and CIS scans run.
 sudo chmod 0600 /etc/passwd-
 
