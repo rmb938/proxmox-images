@@ -74,7 +74,8 @@ fi
 # applied now, before converting to a template.
 echo "EFI disk config:"
 qm config "${vmid}" | grep '^efidisk0:'
-if qm pending "${vmid}" | grep -q 'efidisk0'; then
+# `qm pending` lists every option prefixed with cur/new/del; only new/del are pending.
+if qm pending "${vmid}" | grep -Eq '^(new|del) efidisk0'; then
   echo "VM ${vmid} has a pending efidisk0 change; refusing to template it."
   echo "Fix the EFI disk (see EFIDISK_OPTS) and re-run. VM ${vmid} was left for inspection."
   exit 1
