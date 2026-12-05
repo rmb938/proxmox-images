@@ -6,23 +6,27 @@ All image assume you start with a Ubuntu based system with cloud-init installed.
 
 ## Setup
 
-Download a Ubuntu cloud image and install qemu-guest agent.
-Once done reset cloud-init and truncate machine-id to prevent DHCP issues.
-
-TODO: the VM also has to be made then the image imported, should make a script to do this automatically somehow.
-
-TODO: Also we need a way automatically update this to the latest release. Probably could make terraform on a cronjob or something.
+The root base image (family `ubuntu-noble-lts-amd64`) is created from the latest
+Ubuntu cloud image by `create-base-image.sh`. Copy it to a Proxmox node and run it as root:
 
 ```bash
-wget https://mirrors.rit.edu/ubuntu-cloud/cloud-images/noble/current/noble-server-cloudimg-amd64.img
-virt-customize -a noble-server-cloudimg-amd64.img --run-command 'apt update -y' --run-command 'apt install qemu-guest-agent -y' --run-command 'apt clean' --run-command 'cloud-init --debug clean --logs --configs all' --run-command 'truncate -s 0 /etc/machine-id' -v
+apt install -y libguestfs-tools jq   # once, for virt-customize and jq
+./create-base-image.sh
 ```
 
-Then import it to the VM
+It downloads and verifies the cloud image, installs qemu-guest-agent, resets
+cloud-init and machine-id (to prevent DHCP issues), creates an OVMF/q35 VM (CPU type
+`host`, VirtIO RNG) with an EFI disk, cloud-init drive and imported disk, converts it to a template, and tags it
+`latest` in the family. Re-run it to update the base to the current cloud image; the
+5 newest templates are kept.
 
-```bash
-qm importdisk 101 noble-server-cloudimg-amd64.img freenas-nfs --format qcow2
-```
+Settings can be overridden with environment variables: `STORAGE` (default
+`freenas-nfs`), `BRIDGE` (`vmbr0v52`), `DISK_SIZE` (e.g. `10G`, default keeps the
+image size), `EFIDISK_OPTS`, `FAMILY`, `IMAGE_BASE_URL`, `KEEP`.
+
+The script refuses to template a VM with a pending `efidisk0` change (for example
+Microsoft UEFI CA 2023 enrollment), since template disks are read-only and the change
+could never be applied afterwards.
 
 ## Image Families
 
