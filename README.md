@@ -21,8 +21,8 @@ cloud-init and machine-id (to prevent DHCP issues), creates an OVMF/q35 VM (CPU 
 5 newest templates are kept.
 
 Settings can be overridden with environment variables: `STORAGE` (default
-`freenas-nfs`), `BRIDGE` (`vmbr0v52`), `DISK_SIZE` (e.g. `10G`, default keeps the
-image size), `EFIDISK_OPTS`, `FAMILY`, `IMAGE_BASE_URL`, `KEEP`.
+`freenas-nfs`), `BRIDGE` (`vmbr0v52`), `DISK_SIZE` (default `10G`; set it empty
+to keep the cloud image's ~3.5G), `EFIDISK_OPTS`, `FAMILY`, `IMAGE_BASE_URL`, `KEEP`.
 
 The script refuses to template a VM with a pending `efidisk0` change (for example
 Microsoft UEFI CA 2023 enrollment), since template disks are read-only and the change
