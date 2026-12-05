@@ -55,6 +55,16 @@ source "proxmox-clone" "ubuntu-noble-haproxy-t2" {
   bios    = "ovmf"
   machine = "q35"
 
+  // VMs are not migrated, so pass through the host CPU (RDRAND, AES-NI, AVX, ...).
+  // Must be set here: the packer plugin defaults cpu_type to kvm64 on clones.
+  cpu_type = "host"
+
+  rng0 {
+    source    = "/dev/urandom"
+    max_bytes = 1024
+    period    = 1000
+  }
+
   scsi_controller = "virtio-scsi-single"
 
   os           = "l26"
