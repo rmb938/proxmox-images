@@ -104,6 +104,17 @@ build {
     script = "../scripts/provisioner-shell-image-trivy.sh"
   }
 
+  // CIS benchmark, runs from the build machine (report in logs/, never fails the build)
+  provisioner "shell-local" {
+    environment_vars = [
+      "CIS_HOST=${build.Host}",
+      "CIS_USER=${build.User}",
+      "CIS_SSH_KEY=${build.SSHPrivateKey}",
+      "CIS_IMAGE=${basename(abspath(path.root))}",
+    ]
+    script = "../scripts/provisioner-shell-local-cis.sh"
+  }
+
   // Cleanup
   provisioner "shell" {
     script = "../scripts/provisioner-shell-image-cleanup.sh"
