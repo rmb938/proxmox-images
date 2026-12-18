@@ -16,6 +16,8 @@ IMAGE_BASE_URL="${IMAGE_BASE_URL:-https://cloud-images.ubuntu.com/noble/current}
 IMAGE_FILE="${IMAGE_FILE:-noble-server-cloudimg-amd64.img}"
 STORAGE="${STORAGE:-freenas-nfs}"
 BRIDGE="${BRIDGE:-vmbr0v52}"
+# CI may only clone templates in this pool.
+POOL="${POOL:-images}"
 # The cloud image disk is ~3.5G, too small for the image builds. cloud-init
 # grows the root filesystem to fill the disk on first boot. Empty keeps the
 # cloud image size.
@@ -58,7 +60,7 @@ vmid=$(pvesh get /cluster/nextid)
 name="${FAMILY}-${build_unix}"
 echo "Creating VM ${vmid} (${name}) on ${node}"
 
-qm create "${vmid}" --name "${name}" --ostype l26 \
+qm create "${vmid}" --name "${name}" --pool "${POOL}" --ostype l26 \
   --machine q35 --bios ovmf --cpu host --cores 1 --memory 2048 \
   --rng0 source=/dev/urandom \
   --scsihw virtio-scsi-single --net0 "virtio,bridge=${BRIDGE}" \
