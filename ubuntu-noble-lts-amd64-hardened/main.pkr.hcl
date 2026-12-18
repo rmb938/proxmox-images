@@ -35,6 +35,7 @@ source "proxmox-clone" "ubuntu-noble-hardened" {
   token       = "${var.proxmox_token}"
   proxmox_url = "https://${var.proxmox_hostname}:8006/api2/json"
   node        = "freenas-pm"
+  pool        = "images"
 
   clone_vm_id = "${var.clone_vm_id}"
 
