@@ -2,6 +2,10 @@
 
 set -euo pipefail
 
+# API calls use `curl -sS --fail-with-body`: no progress bar, but connection/TLS
+# errors and HTTP errors (with the response body) are printed, and set -e stops
+# the script instead of exiting silently.
+
 image_path=$1
 
 build_timestamp=$(date --iso-8601='seconds')
@@ -38,7 +42,7 @@ if [[ -z "$image_family" ]]; then
 fi
 
 echo "Looking for VM Template Image with family ${image_family}"
-raw_resources=$(curl -s https://${PKR_VAR_proxmox_hostname}:8006/api2/json/cluster/resources?type=vm -H "Authorization: PVEAPIToken=${PKR_VAR_proxmox_username}=${PKR_VAR_proxmox_token}")
+raw_resources=$(curl -sS --fail-with-body https://${PKR_VAR_proxmox_hostname}:8006/api2/json/cluster/resources?type=vm -H "Authorization: PVEAPIToken=${PKR_VAR_proxmox_username}=${PKR_VAR_proxmox_token}")
 qemu_templates=$(echo ${raw_resources} | jq '.data[] | select(.type == "qemu" and .template == 1)')
 image_family_templates=$(echo ${qemu_templates} | jq '. | select(.tags // "" | split(";") | any(. == "image") and any(. == "family-'${image_family}'"))')
 image_family_templates_length=$(echo "${image_family_templates}" | jq -s '. | length')
@@ -83,7 +87,7 @@ fi
 
 # Remove latest tag from previously built images
 echo "Removing latest tag from previously built images"
-raw_resources=$(curl -s https://${PKR_VAR_proxmox_hostname}:8006/api2/json/cluster/resources?type=vm -H "Authorization: PVEAPIToken=${PKR_VAR_proxmox_username}=${PKR_VAR_proxmox_token}")
+raw_resources=$(curl -sS --fail-with-body https://${PKR_VAR_proxmox_hostname}:8006/api2/json/cluster/resources?type=vm -H "Authorization: PVEAPIToken=${PKR_VAR_proxmox_username}=${PKR_VAR_proxmox_token}")
 qemu_templates=$(echo ${raw_resources} | jq '.data[] | select(.type == "qemu" and .template == 1)')
 image_family_templates=$(echo ${qemu_templates} | jq '. | select(.tags // "" | split(";") | any(. == "image") and any(. == "family-'${output_family}'"))')
 echo "${image_family_templates}" | jq -c '.' | while read resource; do
@@ -92,7 +96,7 @@ echo "${image_family_templates}" | jq -c '.' | while read resource; do
   tags=$(echo ${resource} | jq -r '.tags | split(";") | del(.[] | select(. == "latest")) | join(";")')
 
   # TODO: only show curl output if not http 200
-  curl -s https://${PKR_VAR_proxmox_hostname}:8006/api2/json/nodes/${proxmox_node}/qemu/${vm_id}/config -H "Authorization: PVEAPIToken=${PKR_VAR_proxmox_username}=${PKR_VAR_proxmox_token}" -H 'Content-Type: application/json' -X PUT -d '{"node": "'${proxmox_node}'", "vmid": '${vm_id}', "tags": "'${tags}'"}'
+  curl -sS --fail-with-body https://${PKR_VAR_proxmox_hostname}:8006/api2/json/nodes/${proxmox_node}/qemu/${vm_id}/config -H "Authorization: PVEAPIToken=${PKR_VAR_proxmox_username}=${PKR_VAR_proxmox_token}" -H 'Content-Type: application/json' -X PUT -d '{"node": "'${proxmox_node}'", "vmid": '${vm_id}', "tags": "'${tags}'"}'
 done
 echo ""
 
@@ -110,7 +114,7 @@ proxmox_node=$(echo ${resource} | jq -r '.node')
 tags=$(echo ${resource} | jq -r '.tags | split(";") + ["image", "family-'${output_family}'", "latest", "build-date-'${build_timestamp//:/-}'"] | del(.[] | select(. == "packer")) | join(";")')
 
 # TODO: only show curl output if not http 200
-curl -s https://${PKR_VAR_proxmox_hostname}:8006/api2/json/nodes/${proxmox_node}/qemu/${new_vm_id}/config -H "Authorization: PVEAPIToken=${PKR_VAR_proxmox_username}=${PKR_VAR_proxmox_token}" -H 'Content-Type: application/json' -X PUT -d '{"node": "'${proxmox_node}'", "vmid": '${new_vm_id}', "tags": "'${tags}';latest", "name": "'${output_family}'-'${build_unix}'"}'
+curl -sS --fail-with-body https://${PKR_VAR_proxmox_hostname}:8006/api2/json/nodes/${proxmox_node}/qemu/${new_vm_id}/config -H "Authorization: PVEAPIToken=${PKR_VAR_proxmox_username}=${PKR_VAR_proxmox_token}" -H 'Content-Type: application/json' -X PUT -d '{"node": "'${proxmox_node}'", "vmid": '${new_vm_id}', "tags": "'${tags}';latest", "name": "'${output_family}'-'${build_unix}'"}'
 echo ""
 
 # Cleanup old previously built images, we only want to keep 5 including the one we just built
@@ -122,5 +126,5 @@ echo "${image_family_templates_to_clean}" | jq -c '.[]' | while read resource; d
   proxmox_node=$(echo ${resource} | jq -r '.node')
   echo "Cleaning Old Image ${vm_name} - ${vm_id}"
   # TODO: only show curl output if not http 200
-  curl -s https://${PKR_VAR_proxmox_hostname}:8006/api2/json/nodes/${proxmox_node}/qemu/${vm_id} -H "Authorization: PVEAPIToken=${PKR_VAR_proxmox_username}=${PKR_VAR_proxmox_token}" -H 'Content-Type: application/json' -X DELETE
+  curl -sS --fail-with-body https://${PKR_VAR_proxmox_hostname}:8006/api2/json/nodes/${proxmox_node}/qemu/${vm_id} -H "Authorization: PVEAPIToken=${PKR_VAR_proxmox_username}=${PKR_VAR_proxmox_token}" -H 'Content-Type: application/json' -X DELETE
 done
