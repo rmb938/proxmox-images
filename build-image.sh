@@ -117,6 +117,28 @@ tags=$(echo ${resource} | jq -r '.tags | split(";") + ["image", "family-'${outpu
 curl -sS --fail-with-body https://${PKR_VAR_proxmox_hostname}:8006/api2/json/nodes/${proxmox_node}/qemu/${new_vm_id}/config -H "Authorization: PVEAPIToken=${PKR_VAR_proxmox_username}=${PKR_VAR_proxmox_token}" -H 'Content-Type: application/json' -X PUT -d '{"node": "'${proxmox_node}'", "vmid": '${new_vm_id}', "tags": "'${tags}';latest", "name": "'${output_family}'-'${build_unix}'"}'
 echo ""
 
+# Fail-closed firewall on the template. Proxmox copies a VM's firewall config
+# on clone, so a clone boots with ipfilter on and an empty ipset (only its
+# MAC-derived link-local passes) until Terraform adds the VM's own ipset and
+# options. Packer can only set the NIC `firewall` flag, so it's done here.
+# Packer build VMs that clone this template stay unfiltered: their
+# network_adapters don't set `firewall`, which overrides net0 to firewall=0.
+echo "Enabling fail-closed firewall on the new image"
+curl -sS --fail-with-body https://${PKR_VAR_proxmox_hostname}:8006/api2/json/nodes/${proxmox_node}/qemu/${new_vm_id}/firewall/options -H "Authorization: PVEAPIToken=${PKR_VAR_proxmox_username}=${PKR_VAR_proxmox_token}" -H 'Content-Type: application/json' -X PUT -d '{"enable": 1, "ipfilter": 1, "macfilter": 1}'
+echo ""
+
+net0=$(curl -sS --fail-with-body https://${PKR_VAR_proxmox_hostname}:8006/api2/json/nodes/${proxmox_node}/qemu/${new_vm_id}/config -H "Authorization: PVEAPIToken=${PKR_VAR_proxmox_username}=${PKR_VAR_proxmox_token}" | jq -r '.data.net0 // empty')
+if [[ -z "$net0" ]]; then
+  echo "New image ${new_vm_id} has no net0"
+  exit 1
+fi
+net0_body=$(jq -n --arg net0 "$net0" '{net0: ($net0 | split(",") | map(select(startswith("firewall=") | not)) + ["firewall=1"] | join(","))}')
+curl -sS --fail-with-body https://${PKR_VAR_proxmox_hostname}:8006/api2/json/nodes/${proxmox_node}/qemu/${new_vm_id}/config -H "Authorization: PVEAPIToken=${PKR_VAR_proxmox_username}=${PKR_VAR_proxmox_token}" -H 'Content-Type: application/json' -X PUT -d "${net0_body}"
+echo ""
+
+echo "Firewall options on the new image:"
+curl -sS --fail-with-body https://${PKR_VAR_proxmox_hostname}:8006/api2/json/nodes/${proxmox_node}/qemu/${new_vm_id}/firewall/options -H "Authorization: PVEAPIToken=${PKR_VAR_proxmox_username}=${PKR_VAR_proxmox_token}" | jq -c '.data'
+
 # Cleanup old previously built images, we only want to keep 5 including the one we just built
 image_family_templates_with_unix_build=$(echo ${image_family_templates} | jq '.unix = (.name | capture(".*-(?<unix>[0-9]+$)") | .unix | tonumber)')
 image_family_templates_to_clean=$(echo ${image_family_templates_with_unix_build} | jq -s '. | sort_by(.unix) | reverse | if length > 4 then .[4:] else empty end')
