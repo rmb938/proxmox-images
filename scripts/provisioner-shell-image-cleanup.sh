@@ -10,6 +10,8 @@ sudo apt clean
 # matters because manual_cache_clean (hardened image) trusts any cache it finds.
 # cloud-init clean deletes everything under /var/lib/cloud except seed/, including
 # the families' per-boot scripts in /var/lib/cloud/scripts, so keep those aside.
+# Not a hand-rolled rm: cloud-init clean also runs /etc/cloud/clean.d hooks, takes
+# the log paths from its config and keeps up with new cloud-init state.
 if [ -d /var/lib/cloud/scripts ]; then
   sudo mv /var/lib/cloud/scripts /var/tmp/cloud-scripts
 fi
