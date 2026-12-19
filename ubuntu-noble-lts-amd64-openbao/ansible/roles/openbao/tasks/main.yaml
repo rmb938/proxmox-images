@@ -51,7 +51,8 @@
 # Start Cloud Init Scripts
 # The same per-boot plumbing as ansible-application-role (copied: this image is built on
 # hardened, not application). per-boot: 00 sets HOSTNAME, 98 runs custom-per-boot
-# (LVM data disk via custom/format_mount.sh, then the config), 99 starts OpenBao.
+# (LVM data disk via custom/format_mount.sh, then the config). OpenBao starts after
+# cloud-final (systemd override below).
 - name: Cloud Init script dirs
   ansible.builtin.file:
     path: "/var/lib/cloud/scripts/{{ item }}"
@@ -135,12 +136,25 @@
     dest: /etc/systemd/system/openbao.service.d/override.conf
     mode: "0644"
 
-# Not enabled: the per-boot 99_openbao.sh starts it once the data disk and config are ready.
-- name: Disable OpenBao
+# Not enabled the usual way (the package's WantedBy=multi-user.target): it runs after
+# cloud-final (see the override), so it hangs off cloud-init.target like cloud-final does.
+- name: Disable OpenBao in multi-user.target
   ansible.builtin.systemd_service:
     name: openbao.service
     enabled: false
     daemon_reload: true
+
+- name: Create cloud-init.target wants folder
+  ansible.builtin.file:
+    path: /etc/systemd/system/cloud-init.target.wants
+    state: directory
+    mode: "0755"
+
+- name: Start OpenBao with cloud-init.target
+  ansible.builtin.file:
+    src: /usr/lib/systemd/system/openbao.service
+    dest: /etc/systemd/system/cloud-init.target.wants/openbao.service
+    state: link
 # End systemd
 
 # Start audit log shipping
