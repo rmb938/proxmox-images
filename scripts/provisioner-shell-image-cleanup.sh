@@ -13,5 +13,9 @@ sudo cloud-init clean --logs
 # And truncate machine-id since cloud-init does it weirdly.
 sudo truncate -s 0 /etc/machine-id /var/lib/dbus/machine-id
 
+# The systemd-creds host key must be unique per VM (it protects --with-key=host
+# credentials such as the OpenBao seal key); each clone makes its own on first use.
+sudo rm -f /var/lib/systemd/credential.secret
+
 # No longer packer.
 sudo rm /var/tmp/packer

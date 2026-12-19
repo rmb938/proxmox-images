@@ -1,0 +1,79 @@
+# {{ ansible_managed }}
+# Rendered to /etc/openbao/openbao.hcl at every start by /usr/local/sbin/openbao-prestart,
+# which replaces @FQDN@ with this VM's hostname -f.
+
+ui            = true
+cluster_addr  = "https://@FQDN@:8201"
+api_addr      = "https://@FQDN@:8200"
+# OpenBao has no mlock (disable_mlock is gone); swap is off for the service instead
+# (MemorySwapMax=0 in the package's unit).
+
+default_lease_ttl = "7d"
+
+# The 32-byte key is pushed by hand per node (systemd-creds, host key) and decrypted by
+# systemd into RAM only: LoadCredentialEncrypted in openbao.service.d/override.conf.
+# Rotation: set current_* to the new key and previous_* to the old one.
+seal "static" {
+  current_key_id = "{{ openbao_seal_key_id }}"
+  current_key    = "file:///run/credentials/openbao.service/seal-key"
+}
+
+storage "raft" {
+  path    = "/opt/openbao/data"
+  node_id = "@FQDN@"
+
+{% for peer in openbao_peers %}
+  retry_join {
+    leader_api_addr = "https://{{ peer }}:8200"
+  }
+{% endfor %}
+}
+
+# Local admin access (init, operator commands) as root:
+#   BAO_ADDR=unix:///run/openbao/openbao.sock bao status
+listener "unix" {
+  address     = "/run/openbao/openbao.sock"
+  socket_mode = "0600"
+  socket_user = "openbao"
+}
+
+listener "tcp" {
+  address = "{% raw %}{{ GetInterfaceIP \"eth0\" }}{% endraw %}:8200"
+
+  tls_cert_file = "/opt/openbao/tls/openbao.crt"
+  tls_key_file  = "/opt/openbao/tls/openbao.key"
+
+  # HAProxy t2 terminates client TLS and forwards the verified client cert as a
+  # URL-encoded PEM (lua clientcert); only trusted from the t2 hosts.
+  x_forwarded_for_authorized_addrs    = [{% for addr in openbao_haproxy_addrs %}"{{ addr }}"{{ ", " if not loop.last else "" }}{% endfor %}]
+  x_forwarded_for_client_cert_header  = "X-SSL-Client-Cert"
+  x_forwarded_for_client_cert_decoders = ["URL", "PEM"]
+
+  telemetry {
+    unauthenticated_metrics_access = true
+  }
+}
+
+telemetry {
+  prometheus_retention_time = "60s"
+  disable_hostname          = true
+}
+
+# Consul secrets engine (not built in to OpenBao). The binary is downloaded into the
+# image at build time (bao plugin init); no registry access at runtime.
+plugin_directory     = "/opt/openbao/plugins"
+plugin_auto_download = false
+plugin_auto_register = true
+
+plugin "secret" "consul" {
+  image     = "{{ openbao_consul_plugin_image }}"
+  sha256sum = "{{ openbao_consul_plugin_sha256 }}"
+}
+
+# Enabled by the active node at startup and on SIGHUP; shipped by fluent-bit.
+audit "file" "file" {
+  options {
+    file_path = "/var/log/openbao/audit.log"
+    mode      = "0600"
+  }
+}

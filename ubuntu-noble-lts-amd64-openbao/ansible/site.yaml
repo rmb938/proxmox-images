@@ -1,0 +1,29 @@
+- name: OpenBao
+  hosts: all
+  become: true
+  roles:
+    - openbao
+  vars:
+    is_packer: true
+    step_ca_url: "https://step-ca.us-homelab1.hl.rmb938.me"
+    step_ra_acme_url: "https://step-ca.us-homelab1.hl.rmb938.me:8443"
+
+    openbao_version: "2.7.4"
+    openbao_deb_sha256: "7798f67147dbde874f3169ded29fa1fb9978034a5eda2f03c190e2f8e4361816"
+
+    # openbao-plugins release secrets-consul-v0.1.2
+    openbao_consul_plugin_image: "ghcr.io/openbao/openbao-plugin-secrets-consul:v0.1.2@sha256:558945fd2740814a45a3014abe211bc32b309044fd32d58388b588db46933b31" # noqa: yaml[line-length]
+    openbao_consul_plugin_sha256: "d944d17c4326fe6b257662a8a6d4ae50f78c16b50294980616aa985369da2477"
+
+    # Must match the key pushed to the nodes; change it (with previous_key) to rotate.
+    openbao_seal_key_id: "1"
+
+    openbao_peers:
+      - openbao-1.us-homelab1.hl.rmb938.me
+      - openbao-2.us-homelab1.hl.rmb938.me
+      - openbao-3.us-homelab1.hl.rmb938.me
+
+    # HAProxy t2
+    openbao_haproxy_addrs:
+      - 192.168.23.49
+      - 192.168.23.50
