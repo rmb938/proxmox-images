@@ -48,17 +48,34 @@
     - { path: /etc/credstore.encrypted, owner: root, mode: "0700" }
 # End directories
 
-# Start data disk
-# systemd-makefs formats the disk on first boot only if it has no filesystem. nofail
-# keeps the VM booting without it; openbao.service then won't start (RequiresMountsFor).
-- name: Data disk in fstab
-  ansible.posix.mount:
-    path: /opt/openbao/data
-    src: /dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_drive-scsi1
-    fstype: xfs
-    opts: defaults,nofail,x-systemd.makefs,x-systemd.device-timeout=90s
-    state: present
-# End data disk
+# Start Cloud Init Scripts
+# The same per-boot plumbing as ansible-application-role (copied: this image is built on
+# hardened, not application). per-boot: 00 sets HOSTNAME, 98 runs custom-per-boot
+# (LVM data disk via custom/format_mount.sh, then the config), 99 starts OpenBao.
+- name: Cloud Init script dirs
+  ansible.builtin.file:
+    path: "/var/lib/cloud/scripts/{{ item }}"
+    state: directory
+    mode: "0755"
+    owner: root
+    group: root
+  with_items:
+    - per-boot
+    - custom
+    - custom-per-boot
+
+- name: Cloud Init scripts
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/var/lib/cloud/scripts/{{ item | dirname | basename }}/{{ item | basename }}"
+    mode: "0755"
+    owner: root
+    group: root
+  with_fileglob:
+    - ../files/var/lib/cloud/scripts/per-boot/*.sh
+    - ../files/var/lib/cloud/scripts/custom/*.sh
+    - ../files/var/lib/cloud/scripts/custom-per-boot/*.sh
+# End Cloud Init Scripts
 
 # Start config
 - name: OpenBao config template
@@ -68,17 +85,6 @@
     owner: root
     group: openbao
     mode: "0640"
-
-- name: OpenBao helper scripts
-  ansible.builtin.copy:
-    src: "usr/local/sbin/{{ item }}"
-    dest: "/usr/local/sbin/{{ item }}"
-    owner: root
-    group: root
-    mode: "0755"
-  with_items:
-    - openbao-prestart
-    - openbao-cert-perms
 # End config
 
 # Start plugins
@@ -112,7 +118,7 @@
       --kty EC --crv P-384
       --ca-url {{ step_ca_url }}
       --root /usr/local/share/ca-certificates/smallstep-homelab-prod.crt
-      --force --expires-in 720h --exec "/usr/local/sbin/openbao-cert-perms --reload"
+      --force --expires-in 720h --exec "systemctl try-reload-or-restart openbao"
     state: present
 # End certificates
 
@@ -129,15 +135,12 @@
     dest: /etc/systemd/system/openbao.service.d/override.conf
     mode: "0644"
 
-# Enabled, not started: it starts on the clones' first boot.
-- name: Enable OpenBao services
+# Not enabled: the per-boot 99_openbao.sh starts it once the data disk and config are ready.
+- name: Disable OpenBao
   ansible.builtin.systemd_service:
-    name: "{{ item }}"
-    enabled: true
+    name: openbao.service
+    enabled: false
     daemon_reload: true
-  with_items:
-    - openbao-step-certs.service
-    - openbao.service
 # End systemd
 
 # Start audit log shipping

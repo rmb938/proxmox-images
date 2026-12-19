@@ -1,6 +1,6 @@
 # {{ ansible_managed }}
-# Rendered to /etc/openbao/openbao.hcl at every start by /usr/local/sbin/openbao-prestart,
-# which replaces @FQDN@ with this VM's hostname -f.
+# Rendered to /etc/openbao/openbao.hcl at every boot by the custom per-boot
+# 10_openbao_config.sh, which replaces @FQDN@ with this VM's hostname -f.
 
 ui            = true
 cluster_addr  = "https://@FQDN@:8201"

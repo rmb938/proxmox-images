@@ -1,8 +1,10 @@
 # {{ ansible_managed }}
 
 [Unit]
-Description=Issue the OpenBao TLS certificate from step-ca
-Wants=network-online.target
+Description="Generate Step CA certificates for openbao"
+
+Requires=network-online.target
+
 After=network-online.target
 ConditionFileNotEmpty=!/opt/openbao/tls/openbao.crt
 # Keep retrying until step-ca is reachable (no startup order).
@@ -11,10 +13,11 @@ StartLimitIntervalSec=0
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/bin/sh -c 'exec /usr/bin/step ca certificate "$(hostname -f)" /opt/openbao/tls/openbao.crt /opt/openbao/tls/openbao.key --kty EC --crv P-384 --ca-url {{ step_ra_acme_url }} --root /usr/local/share/ca-certificates/smallstep-homelab-prod.crt'
-ExecStartPost=/usr/local/sbin/openbao-cert-perms
+
+# HOSTNAME is set by the per-boot 00_hostname_env.sh; started via openbao.service from 99_openbao.sh.
+ExecStart=/usr/bin/step ca certificate ${HOSTNAME} /opt/openbao/tls/openbao.crt /opt/openbao/tls/openbao.key --kty EC --crv P-384 --ca-url {{ step_ra_acme_url }} --root /usr/local/share/ca-certificates/smallstep-homelab-prod.crt
+ExecStart=/usr/bin/chown openbao:openbao /opt/openbao/tls/openbao.crt /opt/openbao/tls/openbao.key
+KillMode=process
+KillSignal=SIGINT
 Restart=on-failure
 RestartSec=30
-
-[Install]
-WantedBy=multi-user.target
