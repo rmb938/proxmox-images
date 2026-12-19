@@ -1,0 +1,17 @@
+## {{ ansible_managed }}
+
+/var/log/openbao/audit.log {
+    su openbao openbao
+    weekly
+    rotate 5
+    size 100M
+    compress
+    delaycompress
+    notifempty
+    missingok
+    dateext
+    postrotate
+        # SIGHUP: OpenBao reopens the audit file.
+        /usr/bin/systemctl try-reload-or-restart openbao.service
+    endscript
+}

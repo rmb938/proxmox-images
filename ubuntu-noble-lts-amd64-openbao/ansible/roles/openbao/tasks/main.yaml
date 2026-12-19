@@ -1,0 +1,166 @@
+---
+# Start OpenBao package
+# Hash from the release's checksums.txt, whose GPG signature was checked against the
+# OpenBao key (fingerprint 66D1 5FDD 8728 7219 C8E1 5478 D200 CD70 2853 E6D0, as on
+# https://openbao.org/docs/install/). Re-check both when bumping the version.
+- name: Download OpenBao
+  ansible.builtin.get_url:
+    url: "https://github.com/openbao/openbao/releases/download/v{{ openbao_version }}/openbao_{{ openbao_version }}_linux_amd64.deb"
+    dest: "/var/cache/openbao_{{ openbao_version }}_linux_amd64.deb"
+    checksum: "sha256:{{ openbao_deb_sha256 }}"
+    mode: "0644"
+
+- name: Install OpenBao
+  ansible.builtin.apt:
+    deb: "/var/cache/openbao_{{ openbao_version }}_linux_amd64.deb"
+
+- name: Remove the OpenBao package file
+  ansible.builtin.file:
+    path: "/var/cache/openbao_{{ openbao_version }}_linux_amd64.deb"
+    state: absent
+
+# The package's postinst makes a self-signed key that every clone would share, and its
+# default config (pebbledb, 0.0.0.0) must never start: the config is rendered at boot.
+- name: Remove the package's self-signed cert and default config
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  with_items:
+    - /opt/openbao/tls/tls.crt
+    - /opt/openbao/tls/tls.key
+    - /etc/openbao/openbao.hcl
+# End OpenBao package
+
+# Start directories
+- name: Create OpenBao directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner }}"
+    group: "{{ item.owner }}"
+    mode: "{{ item.mode }}"
+  with_items:
+    - { path: /opt/openbao/tls, owner: openbao, mode: "0700" }
+    - { path: /opt/openbao/data, owner: openbao, mode: "0700" }
+    # Root-owned: OpenBao can run the plugins but not replace them.
+    - { path: /opt/openbao/plugins, owner: root, mode: "0755" }
+    - { path: /var/log/openbao, owner: openbao, mode: "0750" }
+    - { path: /etc/credstore.encrypted, owner: root, mode: "0700" }
+# End directories
+
+# Start Cloud Init Scripts
+# The same per-boot plumbing as ansible-application-role (copied: this image is built on
+# hardened, not application). per-boot: 00 sets HOSTNAME, 98 runs custom-per-boot
+# (LVM data disk via custom/format_mount.sh, then the config), 99 starts OpenBao.
+- name: Cloud Init script dirs
+  ansible.builtin.file:
+    path: "/var/lib/cloud/scripts/{{ item }}"
+    state: directory
+    mode: "0755"
+    owner: root
+    group: root
+  with_items:
+    - per-boot
+    - custom
+    - custom-per-boot
+
+- name: Cloud Init scripts
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/var/lib/cloud/scripts/{{ item | dirname | basename }}/{{ item | basename }}"
+    mode: "0755"
+    owner: root
+    group: root
+  with_fileglob:
+    - ../files/var/lib/cloud/scripts/per-boot/*.sh
+    - ../files/var/lib/cloud/scripts/custom/*.sh
+    - ../files/var/lib/cloud/scripts/custom-per-boot/*.sh
+# End Cloud Init Scripts
+
+# Start config
+- name: OpenBao config template
+  ansible.builtin.template:
+    src: etc/openbao/openbao.hcl.tmpl
+    dest: /etc/openbao/openbao.hcl.tmpl
+    owner: root
+    group: openbao
+    mode: "0640"
+# End config
+
+# Start plugins
+# Downloads and checks (image digest + binary sha256) the plugins declared in the config.
+# openbao-plugins publishes no image signatures; the binary hash is from the release's
+# GPG-signed linux_amd64 tarball (same OpenBao key as above).
+- name: Download OpenBao plugins
+  ansible.builtin.command: >-
+    /usr/bin/bao plugin init
+    -config=/etc/openbao/openbao.hcl.tmpl
+    -directory=/opt/openbao/plugins
+  changed_when: true
+# End plugins
+
+# Start certificates
+- name: OpenBao step certs systemd
+  ansible.builtin.template:
+    src: etc/systemd/system/openbao-step-certs.service
+    dest: /etc/systemd/system/openbao-step-certs.service
+    mode: "0644"
+
+- name: Cron to renew OpenBao certificates
+  ansible.builtin.cron:
+    name: "renew openbao certificates"
+    special_time: "hourly"
+    # Rekey needs to happen against the CA, RA's don't support rekey
+    # https://smallstep.com/docs/step-ca/registration-authority-ra-mode/#stepcas-limitations
+    job: >-
+      step ca rekey /opt/openbao/tls/openbao.crt
+      /opt/openbao/tls/openbao.key
+      --kty EC --crv P-384
+      --ca-url {{ step_ca_url }}
+      --root /usr/local/share/ca-certificates/smallstep-homelab-prod.crt
+      --force --expires-in 720h --exec "systemctl try-reload-or-restart openbao"
+    state: present
+# End certificates
+
+# Start systemd
+- name: Create OpenBao systemd override folder
+  ansible.builtin.file:
+    path: /etc/systemd/system/openbao.service.d/
+    state: directory
+    mode: "0755"
+
+- name: OpenBao systemd override
+  ansible.builtin.template:
+    src: etc/systemd/system/openbao.service.d/override.conf
+    dest: /etc/systemd/system/openbao.service.d/override.conf
+    mode: "0644"
+
+# Not enabled: the per-boot 99_openbao.sh starts it once the data disk and config are ready.
+- name: Disable OpenBao
+  ansible.builtin.systemd_service:
+    name: openbao.service
+    enabled: false
+    daemon_reload: true
+# End systemd
+
+# Start audit log shipping
+- name: Logrotate for the OpenBao audit log
+  ansible.builtin.template:
+    src: etc/logrotate.d/openbao-audit
+    dest: /etc/logrotate.d/openbao-audit
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Fluent-bit config for the OpenBao audit log
+  ansible.builtin.template:
+    src: "etc/{{ item }}"
+    dest: "/etc/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  with_items:
+    - fluent-bit-inputs.d/50_openbao-audit.conf
+    - fluent-bit-parsers.d/50_openbao-audit.conf
+    - fluent-bit-filters.d/50_openbao-audit.conf
+# End audit log shipping
