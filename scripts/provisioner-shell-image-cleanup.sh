@@ -8,7 +8,17 @@ sudo apt clean
 # Drop the Packer VM's cloud-init cache (instance data, semaphores, logs) so the
 # template carries none: clones must run cloud-init as a new instance, which
 # matters because manual_cache_clean (hardened image) trusts any cache it finds.
+# cloud-init clean deletes everything under /var/lib/cloud except seed/, including
+# the families' per-boot scripts in /var/lib/cloud/scripts, so keep those aside.
+# Not a hand-rolled rm: cloud-init clean also runs /etc/cloud/clean.d hooks, takes
+# the log paths from its config and keeps up with new cloud-init state.
+if [ -d /var/lib/cloud/scripts ]; then
+  sudo mv /var/lib/cloud/scripts /var/tmp/cloud-scripts
+fi
 sudo cloud-init clean --logs
+if [ -d /var/tmp/cloud-scripts ]; then
+  sudo mv /var/tmp/cloud-scripts /var/lib/cloud/scripts
+fi
 
 # And truncate machine-id since cloud-init does it weirdly.
 sudo truncate -s 0 /etc/machine-id /var/lib/dbus/machine-id
