@@ -7,3 +7,16 @@
     is_packer: true
     step_ca_url: "https://step-ca.us-homelab1.hl.rmb938.me"
     step_ca_fingerprint: "111301fb085dfc83f5390c0be68df3d68f5584853df0cb4c442383c33f2bd83a"
+  post_tasks:
+    # Proxmox VMs only (not in the bootstrap role: OpenStack guests can boot from snapshots).
+    # cloud-init trusts its cache instead of comparing instance-ids, so a rewritten
+    # snippet on a running VM changes nothing; config changes go through a VM replacement.
+    # Needs the template to carry no cache: provisioner-shell-image-cleanup.sh cleans it.
+    - name: Make cloud-init trust its cache (manual_cache_clean)
+      ansible.builtin.copy:
+        dest: /etc/cloud/cloud.cfg.d/99-manual-cache-clean.cfg
+        content: |
+          manual_cache_clean: true
+        owner: root
+        group: root
+        mode: "0644"
