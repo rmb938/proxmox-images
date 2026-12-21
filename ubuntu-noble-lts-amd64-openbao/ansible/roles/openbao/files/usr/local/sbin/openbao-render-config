@@ -1,0 +1,44 @@
+#!/bin/bash
+# Renders /etc/openbao/openbao.hcl from the template on every start of openbao.service
+# (ExecStartPre=+), so a restart picks up seal key changes pushed by hand:
+# - @FQDN@: this VM's hostname -f
+# - @SEAL_KEY_ID@: /etc/openbao/seal-key-id (id of the openbao-seal-key credential)
+# - #@SEAL_PREVIOUS@: previous_key lines, only while /etc/openbao/seal-key-previous-id
+#   exists (rotation; the openbao-seal-key-previous credential must be there too)
+# See the image README for the push and rotation steps.
+
+set -exuo pipefail
+
+fqdn=$(hostname -f)
+
+key_id_file=/etc/openbao/seal-key-id
+previous_id_file=/etc/openbao/seal-key-previous-id
+
+# Before the first push there is no key id: render with an empty one. OpenBao won't
+# start anyway (no seal-key credential) and keeps retrying.
+key_id=""
+if [[ -f "${key_id_file}" ]]; then
+  key_id=$(tr -d '[:space:]' < "${key_id_file}")
+fi
+
+previous=""
+if [[ -f "${previous_id_file}" ]]; then
+  previous_id=$(tr -d '[:space:]' < "${previous_id_file}")
+  previous="  previous_key_id = \"${previous_id}\"\n  previous_key    = \"file:///run/credentials/openbao.service/openbao-seal-key-previous\""
+fi
+
+# Ids go into sed and HCL strings unquoted.
+for id in "${key_id}" "${previous_id:-}"; do
+  if [[ ! "${id}" =~ ^[A-Za-z0-9._-]*$ ]]; then
+    echo "Seal key id '${id}' may only contain A-Z a-z 0-9 . _ -"
+    exit 1
+  fi
+done
+
+sed -e "s|@FQDN@|${fqdn}|g" \
+  -e "s|@SEAL_KEY_ID@|${key_id}|g" \
+  -e "s|^#@SEAL_PREVIOUS@$|${previous}|" \
+  /etc/openbao/openbao.hcl.tmpl > /etc/openbao/openbao.hcl.new
+chown root:openbao /etc/openbao/openbao.hcl.new
+chmod 0640 /etc/openbao/openbao.hcl.new
+mv /etc/openbao/openbao.hcl.new /etc/openbao/openbao.hcl

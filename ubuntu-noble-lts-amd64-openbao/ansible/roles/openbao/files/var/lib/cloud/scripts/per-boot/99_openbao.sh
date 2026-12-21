@@ -1,5 +1,5 @@
 #!/bin/bash
-# Starts OpenBao once the custom per-boot scripts (data disk, config) succeeded, like
+# Starts OpenBao once the custom per-boot scripts (data disk) succeeded, like
 # ansible-application-role's 99_consul_template.sh. openbao.service pulls in
 # openbao-step-certs.service.
 
