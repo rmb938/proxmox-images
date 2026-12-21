@@ -12,6 +12,8 @@ Wants=prometheus-step-certs.service
 
 # Prometheus Step Certs need to happen first.
 After=prometheus-step-certs.service
+# Keep retrying until its dependencies are up (no startup order).
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
@@ -47,6 +49,7 @@ ProtectSystem=strict
 
 SyslogIdentifier=prometheus
 Restart=always
+RestartSec=30
 TimeoutStopSec=600s
 
 [Install]

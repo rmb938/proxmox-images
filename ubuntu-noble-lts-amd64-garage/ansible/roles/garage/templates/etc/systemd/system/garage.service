@@ -7,6 +7,8 @@ After=local-fs.target
 
 Wants=haproxy.service
 After=haproxy.service
+# Keep retrying until its dependencies are up (no startup order).
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
@@ -42,6 +44,7 @@ ProtectSystem=strict
 
 SyslogIdentifier=garage
 Restart=always
+RestartSec=30
 TimeoutStopSec=600s
 
 

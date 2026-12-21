@@ -4,6 +4,8 @@ Description=Grafana PDC
 After=network-online.target
 Requires=local-fs.target
 After=local-fs.target
+# Keep retrying until its dependencies are up (no startup order).
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
@@ -38,6 +40,7 @@ ProtectSystem=strict
 
 SyslogIdentifier=prometheus
 Restart=always
+RestartSec=30
 TimeoutStopSec=600s
 
 [Install]
