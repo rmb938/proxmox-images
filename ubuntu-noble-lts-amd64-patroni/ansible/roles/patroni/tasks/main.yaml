@@ -190,6 +190,18 @@
     owner: postgres
     group: postgres
   register: pgbouncer_hba
+
+- name: Create PgBouncer systemd override folder
+  ansible.builtin.file:
+    path: /etc/systemd/system/pgbouncer.service.d/
+    state: directory
+    mode: "0755"
+
+- name: PgBouncer systemd Override
+  ansible.builtin.template:
+    src: etc/systemd/system/pgbouncer.service.d/override.conf
+    dest: /etc/systemd/system/pgbouncer.service.d/override.conf
+    mode: "0644"
 # End PgBouncer
 
 # Start HAProxy
@@ -235,6 +247,18 @@
     owner: haproxy
     group: haproxy
   register: haproxy_config
+
+- name: Create HAProxy systemd override folder
+  ansible.builtin.file:
+    path: /etc/systemd/system/haproxy.service.d/
+    state: directory
+    mode: "0755"
+
+- name: HAProxy systemd Override
+  ansible.builtin.template:
+    src: etc/systemd/system/haproxy.service.d/override.conf
+    dest: /etc/systemd/system/haproxy.service.d/override.conf
+    mode: "0644"
 
 - name: Enable HAProxy
   ansible.builtin.systemd:

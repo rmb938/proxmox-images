@@ -35,6 +35,18 @@
     owner: consul
     group: consul
 
+- name: Create HAProxy systemd override folder
+  ansible.builtin.file:
+    path: /etc/systemd/system/haproxy.service.d/
+    state: directory
+    mode: "0755"
+
+- name: HAProxy systemd Override
+  ansible.builtin.template:
+    src: etc/systemd/system/haproxy.service.d/override.conf
+    dest: /etc/systemd/system/haproxy.service.d/override.conf
+    mode: "0644"
+
 - name: Disable HAProxy
   ansible.builtin.systemd_service:
     name: haproxy
@@ -114,6 +126,18 @@
     path: /etc/keepalived
     owner: keepalived
     group: keepalived
+
+- name: Create Keepalived systemd override folder
+  ansible.builtin.file:
+    path: /etc/systemd/system/keepalived.service.d/
+    state: directory
+    mode: "0755"
+
+- name: Keepalived systemd Override
+  ansible.builtin.template:
+    src: etc/systemd/system/keepalived.service.d/override.conf
+    dest: /etc/systemd/system/keepalived.service.d/override.conf
+    mode: "0644"
 
 - name: Disable Keepalived
   ansible.builtin.systemd_service:
