@@ -13,6 +13,8 @@ ConditionFileNotEmpty=!/etc/ssl/private/haproxy.crt
 # We probably should just implement a common script and do
 # some locking
 After=vault-step-certs.service
+# Keep retrying until step-ca is reachable (no startup order).
+StartLimitIntervalSec=0
 
 [Service]
 Type=oneshot
@@ -21,6 +23,8 @@ RemainAfterExit=yes
 ExecStart=/usr/bin/step ca certificate *.haproxy.us-homelab1.hl.rmb938.me /etc/ssl/private/haproxy.crt /etc/ssl/private/haproxy.crt.key --kty EC --crv P-384 --ca-url {{ step_ra_acme_url }} --x5c-cert=/etc/haproxy/step-x5c.crt --x5c-key=/etc/haproxy/step-x5c.key --root /usr/local/share/ca-certificates/smallstep-homelab-prod.crt
 KillMode=process
 KillSignal=SIGINT
+Restart=on-failure
+RestartSec=30
 
 [Install]
 WantedBy=multi-user.target

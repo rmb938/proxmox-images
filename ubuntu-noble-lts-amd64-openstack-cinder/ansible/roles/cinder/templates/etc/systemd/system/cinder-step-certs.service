@@ -13,6 +13,8 @@ ConditionFileNotEmpty=!/etc/cinder/cinder-public.crt
 # We probably should just implement a common script and do
 # some locking
 After=vault-step-certs.service
+# Keep retrying until step-ca is reachable (no startup order).
+StartLimitIntervalSec=0
 
 [Service]
 Type=oneshot
@@ -22,6 +24,8 @@ ExecStart=/usr/bin/step ca certificate ${HOSTNAME} /etc/cinder/cinder-public.crt
 ExecStart=/usr/bin/chown cinder:cinder /etc/cinder/cinder-public.crt /etc/cinder/cinder-public.key
 KillMode=process
 KillSignal=SIGINT
+Restart=on-failure
+RestartSec=30
 
 [Install]
 WantedBy=multi-user.target
