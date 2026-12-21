@@ -13,7 +13,7 @@ shares can't decrypt storage. It lives in 1Password and on each node only as a
 `/run/credentials/openbao.service/` (RAM) when `openbao.service` starts.
 
 **1Password:** one item per key, titled `OpenBao seal key <id>`, tag `openbao-seal-key`,
-fields `key` (base64) and `key id`, in vault `Private` (override with
+fields `password` (the key, base64) and `key id`, in vault `Private` (override with
 `OPENBAO_SEAL_KEY_VAULT`). Ids are `YYYYMMDD[-N]` of the day the key was made; an id is stored
 next to every value its key wraps, so it is never reused. The newest id is the current key;
 while two items exist (a rotation), the older one is the previous key.

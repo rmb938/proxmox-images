@@ -48,7 +48,8 @@ cmd_new() {
     title: $title,
     category: "PASSWORD",
     fields: [
-      {id: "password", type: "CONCEALED", purpose: "PASSWORD", label: "key", value: .},
+      # 1Password keeps the built-in field's label "password" whatever is set here.
+      {id: "password", type: "CONCEALED", purpose: "PASSWORD", label: "password", value: .},
       {id: "key_id", type: "STRING", label: "key id", value: $id},
       {id: "notesPlain", type: "STRING", purpose: "NOTES", label: "notesPlain",
        value: "OpenBao static seal key (32 random bytes, base64) for openbao-{1,2,3}. The real backup: recovery shares cannot decrypt storage. Managed by proxmox-images ubuntu-noble-lts-amd64-openbao/seal-key.sh."}
@@ -67,7 +68,7 @@ on_node() { # host command
 # Reads a key from 1Password (no trailing newline) and encrypts it on the node with its host key.
 # The node checks the length first, so a failed `op read` can't overwrite a credential with nothing.
 push_key() { # host id credential-name target
-  op read -n "op://${VAULT}/${TITLE_PREFIX}$2/key" |
+  op read -n "op://${VAULT}/${TITLE_PREFIX}$2/password" |
     on_node "$1" 'k=$(cat); [ ${#k} -eq 44 ] || { echo "seal key must be 44 base64 characters" >&2; exit 1; }; printf %s "$k" | systemd-creds encrypt --with-key=host --name='"$3"' - '"$4"
 }
 
