@@ -13,8 +13,8 @@ After=network-online.target
 After=vault.service consul-template-consul.service
 
 ConditionFileNotEmpty=/etc/consul-template/consul-template-prometheus.hcl
-StartLimitIntervalSec=60
-StartLimitBurst=3
+# Keep retrying until Vault/Consul are reachable (no startup order).
+StartLimitIntervalSec=0
 
 [Service]
 Type=notify
@@ -45,8 +45,8 @@ ExecStart=/usr/bin/consul-template -config=/etc/consul-template/consul-template-
 ExecReload=/bin/kill --signal HUP $MAINPID
 KillMode=process
 KillSignal=SIGINT
-Restart=on-failure
-RestartSec=5
+Restart=always
+RestartSec=30
 TimeoutStopSec=30
 LimitNOFILE=65536
 LimitMEMLOCK=infinity
