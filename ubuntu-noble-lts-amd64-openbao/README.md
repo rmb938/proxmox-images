@@ -7,12 +7,18 @@ for `/opt/openbao/data`).
 ## Static seal key
 
 One 32-byte key, shared by all nodes, unseals OpenBao. It is the real backup: recovery
-shares can't decrypt storage. It lives in 1Password (item "OpenBao static seal key", fields
-`key` and `key id`) and on each node only as a `systemd-creds` credential encrypted with the
-node's host key (`/var/lib/systemd/credential.secret`, on the root disk). systemd decrypts it
-into `/run/credentials/openbao.service/` (RAM) when `openbao.service` starts.
+shares can't decrypt storage. It lives in 1Password and on each node only as a
+`systemd-creds` credential encrypted with the node's host key
+(`/var/lib/systemd/credential.secret`, on the root disk). systemd decrypts it into
+`/run/credentials/openbao.service/` (RAM) when `openbao.service` starts.
 
-Node files (none come from the image, CI or Terraform):
+**1Password:** one item per key, titled `OpenBao seal key <id>`, tag `openbao-seal-key`,
+fields `key` (base64) and `key id`, in vault `Private` (override with
+`OPENBAO_SEAL_KEY_VAULT`). Ids are `YYYYMMDD[-N]` of the day the key was made; an id is stored
+next to every value its key wraps, so it is never reused. The newest id is the current key;
+while two items exist (a rotation), the older one is the previous key.
+
+**Node files** (none come from the image, CI or Terraform):
 
 | File | What |
 |---|---|
@@ -22,39 +28,37 @@ Node files (none come from the image, CI or Terraform):
 | `/etc/openbao/seal-key-previous-id` | previous key id (rotation only) |
 
 `openbao.service` renders `/etc/openbao/openbao.hcl` on every start
-(`/usr/local/sbin/openbao-render-config`), so `systemctl restart openbao` picks up changes to
-these files. Until the key is pushed, the service keeps restarting (243/CREDENTIALS).
+(`/usr/local/sbin/openbao-render-config`), so a restart picks up changes to these files.
+Until the key is pushed, the service keeps restarting (243/CREDENTIALS).
 
-### Create the key (once)
+### seal-key.sh
 
-On the desktop:
-
-```sh
-openssl rand 32 | base64 -w0; echo
-```
-
-Store the 44-character output as `key` and an id as `key id` in 1Password. Ids are
-`YYYYMMDD` of the day the key was made (letters, digits, `.`, `_` and `-` only). The id is
-stored next to every value the key wraps; it must never be reused for another key.
-
-### Push the key to a node
-
-At launch, and again after every rebuild of a node (a new root disk has a new host key).
-On the node, as root (`ssh root@openbao-N.us-homelab1.hl.rmb938.me`):
+Run on the desktop, signed in to the `op` CLI. It reaches the nodes as `ubuntu@<node>.us-homelab1.hl.rmb938.me`
+over the LAN and uses `sudo -n`. A key only passes through pipes (`op read -n` →
+ssh → `systemd-creds encrypt` on the node), never argv, a file or shell history.
 
 ```sh
-read -rs KEY    # paste `key` from 1Password; not echoed, not in shell history
-printf '%s' "$KEY" | systemd-creds encrypt --with-key=host --name=seal-key - /etc/credstore.encrypted/openbao-seal-key
-unset KEY
-echo 'KEY_ID' > /etc/openbao/seal-key-id    # `key id` from 1Password
-systemctl restart openbao
+./seal-key.sh list                        # key ids, oldest first
+./seal-key.sh new                         # create the next key (refuses if two exist)
+./seal-key.sh push [--restart] [NODE...]  # make nodes match 1Password (default: all three)
 ```
 
-`printf '%s'` matters: the key is read as-is, and a trailing newline makes it 45 characters,
-which OpenBao rejects. No plaintext key file is written.
+`push` writes the current key (and the previous one while two exist; otherwise it removes the
+previous-key files). Without `--restart` the running OpenBao is untouched.
 
-Check: `systemctl status openbao` is running, and once the cluster is initialized,
-`BAO_ADDR=unix:///run/openbao/openbao.sock bao status` shows `Sealed false`.
+After a node rebuild its host key changes: `ssh-keygen -R <node>.us-homelab1.hl.rmb938.me`
+first (the script's first ssh per node asks to accept the new host key).
+
+### First key / rebuilt node
+
+```sh
+./seal-key.sh new                          # first time only
+./seal-key.sh push --restart               # or: push --restart openbao-2 for one rebuilt node
+```
+
+Check: `systemctl is-active openbao`, `/etc/openbao/openbao.hcl` has the id and (outside a
+rotation) no `previous_key`; once the cluster is initialized,
+`sudo BAO_ADDR=unix:///run/openbao/openbao.sock bao status` shows `Sealed false`.
 
 ### Rotate the key (n-1)
 
@@ -66,37 +70,21 @@ with the current key if their id differs (log lines `upgrading stored keys` /
 replicated values, so **every node must have both keys before a node with the new key
 becomes active.**
 
-1. Create a new key and id as above. Keep the old ones in 1Password until step 5.
-2. On **every** node, push both keys **without restarting** (the running config stays as it
-   is until the next start):
-
-   ```sh
-   read -rs OLD   # old `key`
-   printf '%s' "$OLD" | systemd-creds encrypt --with-key=host --name=openbao-seal-key-previous - /etc/credstore.encrypted/openbao-seal-key-previous
-   unset OLD
-   echo 'OLD_KEY_ID' > /etc/openbao/seal-key-previous-id
-   read -rs KEY   # new `key`
-   printf '%s' "$KEY" | systemd-creds encrypt --with-key=host --name=seal-key - /etc/credstore.encrypted/openbao-seal-key
-   unset KEY
-   echo 'NEW_KEY_ID' > /etc/openbao/seal-key-id
-   ```
-
-3. Restart the standbys one at a time (`bao status` shows `HA Mode standby`):
-   `systemctl restart openbao`, then wait for `Sealed false` before the next node.
-   A standby also tries the re-wrap (read-enabled standby) and logs
-   `post-unseal upgrade seal keys failed`, because only the leader can write; that's expected.
-4. Restart the active node. A standby takes over and re-wraps: on the **new active** node,
+1. `./seal-key.sh new`, then `./seal-key.sh push` (no restart): every node now has the new
+   key as current and the old one as previous, the running config unchanged.
+2. Restart the standbys one at a time (`bao status` shows `HA Mode standby`):
+   `./seal-key.sh push --restart openbao-N`, or `sudo systemctl restart openbao` on the node;
+   wait for `Sealed false` before the next one. A standby also tries the re-wrap
+   (read-enabled standby) and logs `post-unseal upgrade seal keys failed`, because only the
+   leader can write; that's expected.
+3. Restart the active node. A standby takes over and re-wraps: on the **new active** node,
    `journalctl -u openbao` shows `upgrading stored keys` and `upgrading recovery key`, with no
    `post-unseal upgrade seal keys failed` after them. If it failed, stop here: the previous
    key is still needed.
-5. On every node, remove the previous key and restart one node at a time (standbys first):
+4. Archive the old key's item: `op item delete --archive "OpenBao seal key <old id>" --vault Private`.
+5. `./seal-key.sh push --restart <standby>` one node at a time, active last, waiting for
+   `Sealed false` each time: removes the previous key, so every node must come back unsealed
+   with only the new key. If one doesn't, restore the archived item and push again.
 
-   ```sh
-   rm /etc/credstore.encrypted/openbao-seal-key-previous /etc/openbao/seal-key-previous-id
-   systemctl restart openbao
-   ```
-
-   Every node must come back `Sealed false` with only the new key. Then delete the old key
-   from 1Password.
-
-A node rebuilt in the middle of a rotation gets both keys (step 2) instead of the plain push.
+A node rebuilt in the middle of a rotation: `./seal-key.sh push --restart <node>` gives it
+both keys.
