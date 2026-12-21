@@ -51,7 +51,7 @@
 # Start Cloud Init Scripts
 # The same per-boot plumbing as ansible-application-role (copied: this image is built on
 # hardened, not application). per-boot: 00 sets HOSTNAME, 98 runs custom-per-boot
-# (LVM data disk via custom/format_mount.sh, then the config), 99 starts OpenBao.
+# (LVM data disk via custom/format_mount.sh), 99 starts OpenBao (which renders its config).
 - name: Cloud Init script dirs
   ansible.builtin.file:
     path: "/var/lib/cloud/scripts/{{ item }}"
@@ -85,6 +85,15 @@
     owner: root
     group: openbao
     mode: "0640"
+
+# Run by openbao.service's ExecStartPre (as root) on every start.
+- name: OpenBao config render script
+  ansible.builtin.copy:
+    src: usr/local/sbin/openbao-render-config
+    dest: /usr/local/sbin/openbao-render-config
+    owner: root
+    group: root
+    mode: "0755"
 # End config
 
 # Start plugins

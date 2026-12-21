@@ -1,6 +1,7 @@
 # {{ ansible_managed }}
-# Rendered to /etc/openbao/openbao.hcl at every boot by the custom per-boot
-# 10_openbao_config.sh, which replaces @FQDN@ with this VM's hostname -f.
+# Rendered to /etc/openbao/openbao.hcl on every start of openbao.service by
+# /usr/local/sbin/openbao-render-config (ExecStartPre), which fills in this node's FQDN,
+# seal key id and (during a rotation) previous seal key.
 
 ui            = true
 cluster_addr  = "https://@FQDN@:8201"
@@ -10,12 +11,14 @@ api_addr      = "https://@FQDN@:8200"
 
 default_lease_ttl = "7d"
 
-# The 32-byte key is pushed by hand per node (systemd-creds, host key) and decrypted by
-# systemd into RAM only: LoadCredentialEncrypted in openbao.service.d/override.conf.
-# Rotation: set current_* to the new key and previous_* to the old one.
+# The 32-byte key and its id are pushed by hand per node (key: systemd-creds, host key)
+# and the key is decrypted by systemd into RAM only (openbao.service.d/override.conf).
+# During a rotation the previous key/id are there too; the active node then re-wraps the
+# stored root and recovery keys with the current key. See the image README.
 seal "static" {
-  current_key_id = "{{ openbao_seal_key_id }}"
+  current_key_id = "@SEAL_KEY_ID@"
   current_key    = "file:///run/credentials/openbao.service/seal-key"
+#@SEAL_PREVIOUS@
 }
 
 storage "raft" {
