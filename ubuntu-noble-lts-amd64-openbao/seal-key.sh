@@ -44,11 +44,11 @@ cmd_new() {
     id="$(date +%Y%m%d)-$n"
   done
 
+  # The key is the built-in password field: 1Password keeps its label "password" whatever is set.
   openssl rand 32 | base64 -w0 | jq -R --arg title "${TITLE_PREFIX}${id}" --arg id "$id" '{
     title: $title,
     category: "PASSWORD",
     fields: [
-      # 1Password keeps the built-in field's label "password" whatever is set here.
       {id: "password", type: "CONCEALED", purpose: "PASSWORD", label: "password", value: .},
       {id: "key_id", type: "STRING", label: "key id", value: $id},
       {id: "notesPlain", type: "STRING", purpose: "NOTES", label: "notesPlain",
