@@ -11,6 +11,8 @@ ConditionFileNotEmpty=/etc/keystone/keystone.conf
 Wants=keystone-migrate.service
 
 After=keystone-migrate.service
+# Keep retrying until its dependencies are reachable (no startup order).
+StartLimitIntervalSec=0
 
 [Service]
 Type=oneshot
@@ -24,6 +26,8 @@ ProtectHome=read-only
 PrivateTmp=yes
 
 ExecStart=/usr/local/bin/keystone-bootstrap
+Restart=on-failure
+RestartSec=30
 
 [Install]
 WantedBy=multi-user.target

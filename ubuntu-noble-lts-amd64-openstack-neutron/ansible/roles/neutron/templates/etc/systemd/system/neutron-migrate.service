@@ -8,6 +8,8 @@ After=network-online.target
 
 ConditionFileNotEmpty=/etc/neutron/neutron.conf
 ConditionFileNotEmpty=/etc/neutron/plugins/ml2/ml2_conf.ini
+# Keep retrying until its dependencies are reachable (no startup order).
+StartLimitIntervalSec=0
 
 [Service]
 Type=oneshot
@@ -21,6 +23,8 @@ ProtectHome=read-only
 PrivateTmp=yes
 
 ExecStart=/usr/local/bin/neutron-migrate
+Restart=on-failure
+RestartSec=30
 
 [Install]
 WantedBy=multi-user.target
