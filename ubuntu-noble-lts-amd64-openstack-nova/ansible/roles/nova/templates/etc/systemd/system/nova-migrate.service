@@ -7,6 +7,8 @@ Requires=network-online.target
 After=network-online.target
 
 ConditionFileNotEmpty=/etc/nova/nova.conf
+# Keep retrying until its dependencies are reachable (no startup order).
+StartLimitIntervalSec=0
 
 [Service]
 Type=oneshot
@@ -20,6 +22,8 @@ ProtectHome=read-only
 PrivateTmp=yes
 
 ExecStart=/usr/local/bin/nova-migrate
+Restart=on-failure
+RestartSec=30
 
 [Install]
 WantedBy=multi-user.target

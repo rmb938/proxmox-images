@@ -7,6 +7,8 @@ Requires=network-online.target
 After=network-online.target
 
 ConditionFileNotEmpty=/etc/tailscale/tailscale-auth-key
+# Keep retrying until its dependencies are reachable (no startup order).
+StartLimitIntervalSec=0
 
 [Service]
 Type=oneshot
@@ -17,6 +19,8 @@ ProtectHome=read-only
 PrivateTmp=yes
 
 ExecStart=/usr/bin/tailscale up --ssh --auth-key file:/etc/tailscale/tailscale-auth-key
+Restart=on-failure
+RestartSec=30
 
 [Install]
 WantedBy=multi-user.target

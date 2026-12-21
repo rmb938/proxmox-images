@@ -5,6 +5,8 @@ Description="ovn-ovsdb-connection"
 Requires=network-online.target
 
 After=network-online.target
+# Keep retrying until its dependencies are reachable (no startup order).
+StartLimitIntervalSec=0
 
 [Service]
 Type=oneshot
@@ -16,6 +18,8 @@ PrivateTmp=yes
 
 ExecStart=/usr/bin/ovn-nbctl --inactivity-probe=60000 set-connection pssl:6641
 ExecStart=/usr/bin/ovn-sbctl --inactivity-probe=60000 set-connection pssl:6642
+Restart=on-failure
+RestartSec=30
 
 [Install]
 WantedBy=multi-user.target
