@@ -15,6 +15,8 @@ ConditionFileNotEmpty=!/etc/ssl/private/haproxy.crt
 # TODO: we really need locking, this is preventing from haproxy being started on startup
 #   and instead I need to make it a wants on glance-api
 After=vault-step-certs.service
+# Keep retrying until step-ca is reachable (no startup order).
+StartLimitIntervalSec=0
 
 [Service]
 Type=oneshot
@@ -23,6 +25,8 @@ RemainAfterExit=yes
 ExecStart=/usr/bin/step ca certificate ${HOSTNAME} /etc/ssl/private/haproxy.crt /etc/ssl/private/haproxy.crt.key --kty EC --crv P-384 --ca-url {{ step_ra_acme_url }} --root /usr/local/share/ca-certificates/smallstep-homelab-prod.crt
 KillMode=process
 KillSignal=SIGINT
+Restart=on-failure
+RestartSec=30
 
 [Install]
 WantedBy=multi-user.target

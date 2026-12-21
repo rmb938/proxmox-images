@@ -13,6 +13,8 @@ ConditionFileNotEmpty=!/etc/prometheus/tls/prometheus.crt
 # We probably should just implement a common script and do
 # some locking
 After=vault-step-certs.service
+# Keep retrying until step-ca is reachable (no startup order).
+StartLimitIntervalSec=0
 
 [Service]
 Type=oneshot
@@ -22,6 +24,8 @@ ExecStart=/usr/bin/step ca certificate ${HOSTNAME} /etc/prometheus/tls/prometheu
 ExecStart=/usr/bin/chown prometheus:prometheus /etc/prometheus/tls/prometheus.crt /etc/prometheus/tls/prometheus.key
 KillMode=process
 KillSignal=SIGINT
+Restart=on-failure
+RestartSec=30
 
 [Install]
 WantedBy=multi-user.target
