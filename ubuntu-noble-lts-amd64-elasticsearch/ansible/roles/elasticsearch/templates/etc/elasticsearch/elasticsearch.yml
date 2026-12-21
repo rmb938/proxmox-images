@@ -1,0 +1,28 @@
+## {{ ansible_managed }}
+# Static: nothing in here depends on the VM, so the image ships it as is.
+# node.name defaults to the short hostname.
+
+path.data: /var/lib/elasticsearch
+path.logs: /var/log/elasticsearch
+
+# One node, never more: no discovery, and the transport layer only on localhost (so no
+# transport TLS and no production-mode transport bootstrap checks).
+discovery.type: single-node
+transport.host: 127.0.0.1
+
+# HTTP on every address, TLS with the step cert (renewed by cron; Elasticsearch reloads
+# the files when they change).
+http.host: 0.0.0.0
+xpack.security.enabled: true
+xpack.security.enrollment.enabled: false
+xpack.security.http.ssl:
+  enabled: true
+  certificate: certs/elasticsearch.crt
+  key: certs/elasticsearch.key
+xpack.security.transport.ssl.enabled: false
+
+# Don't download GeoIP databases from Elastic: nothing here uses them.
+ingest.geoip.downloader.enabled: false
+
+# Only system indices may be auto-created; fluent-bit-logs comes from its index template.
+action.auto_create_index: .monitoring*,.watches,.triggered_watches,.watcher-history*,.ml*,.apm*,.async-search,.internal*,.kibana*,.security*,.slo*
