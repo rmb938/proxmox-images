@@ -15,22 +15,32 @@ sudo chmod 0600 /etc/passwd-
 # Skipping /dev, /proc, /sys, /run, /var/run, /tmp because they are memory fs, skipping /var/cache/apt & /var/lib/apt/lists since there is no point scanning apt cache's.
 # Skipping /etc/ssh/ssh_host_*_key since it's suppose to exist anyway.
 
-# Free the downloaded .debs before Trivy's ~1 GB DB lands on the 10G root disk (the
-# elasticsearch image's ES + Kibana debs alone are ~1 GB). The cleanup script cleans again.
+# Free the downloaded .debs before Trivy's DBs (~1 GB vuln DB, plus the ~1 GB Java DB
+# when the image has jars) land on the root disk (the elasticsearch image's ES + Kibana
+# debs alone are ~1 GB). The cleanup script cleans again.
 sudo apt clean
 df -h /
 
-# Download and install
+# Download, check against a pinned sha256, and install. Trivy's releases were compromised
+# in March 2026 (GHSA-69fq-xp46-6x23), so never run an unchecked download. To bump: take the
+# tarball's line from the release's trivy_<version>_checksums.txt, after checking the
+# tarball's provenance on the desktop with
+#   gh attestation verify trivy_<version>_Linux-64bit.tar.gz -R aquasecurity/trivy
+TRIVY_VERSION="0.77.0"
+TRIVY_SHA256="c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6"
 mkdir -p /tmp/trivy
-curl -L -o /tmp/trivy.tar.gz https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
+curl -fL -o /tmp/trivy.tar.gz "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+echo "${TRIVY_SHA256}  /tmp/trivy.tar.gz" | sha256sum --check --strict
 tar -xzvf /tmp/trivy.tar.gz -C /tmp/trivy
 
-# Run, saving JSON so the table and the summary come from the same scan
-sudo /tmp/trivy/trivy fs --timeout 15m --skip-files '/etc/ssh/ssh_host_*_key' --skip-dirs /dev --skip-dirs /proc \
+# Run, saving JSON so the table and the summary come from the same scan. 'rootfs', not 'fs':
+# 'fs' only reads lock files, so it skips installed Go binaries (bao, consul, ...) and jars.
+sudo /tmp/trivy/trivy rootfs --timeout 15m --skip-files '/etc/ssh/ssh_host_*_key' --skip-dirs /dev --skip-dirs /proc \
   --skip-dirs /sys --skip-dirs /run --skip-dirs /var/run --skip-dirs /tmp --skip-dirs /var/cache/apt \
   --skip-files /etc/ssl/private/ssl-cert-snakeoil.key \
   --skip-dirs /var/lib/apt/lists -s HIGH,CRITICAL --scanners vuln,misconfig,secret \
   --format json --output /tmp/trivy-report.json /
+df -h /
 
 # Full table (every finding stays visible in the build log)
 sudo /tmp/trivy/trivy convert --format table /tmp/trivy-report.json
