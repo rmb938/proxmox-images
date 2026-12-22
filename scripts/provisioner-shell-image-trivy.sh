@@ -15,7 +15,7 @@ sudo chmod 0600 /etc/passwd-
 # Skipping /dev, /proc, /sys, /run, /var/run, /tmp because they are memory fs, skipping /var/cache/apt & /var/lib/apt/lists since there is no point scanning apt cache's.
 # Skipping /etc/ssh/ssh_host_*_key since it's suppose to exist anyway.
 
-# Free the downloaded .debs before Trivy's ~1 GB DB lands on the 10G root disk (the
+# Free the downloaded .debs before Trivy's ~1 GB DB lands on the root disk (the
 # elasticsearch image's ES + Kibana debs alone are ~1 GB). The cleanup script cleans again.
 sudo apt clean
 df -h /
