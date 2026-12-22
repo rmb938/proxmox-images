@@ -2,7 +2,7 @@
   "indices": [
     {
       "names": [
-        "fluent-bit-logs"
+        "logs-fluentbit-default"
       ],
       "privileges": [
         "auto_configure",
