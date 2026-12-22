@@ -37,14 +37,19 @@ if [[ ! -s "${password_file}" ]]; then
   mv "${tmp}" "${password_file}"
 fi
 
-# A password the cluster rejects (e.g. a new data disk under an old root disk): drop it,
-# so the next try resets it.
+# Never drop the password on a 401: for about a second after HTTP comes up, before the
+# node has recovered its indices into the cluster state, the reserved realm rejects the
+# right elastic password with 401 (then 503 until the security index's shards start).
+# Deleting the file on it reset the password on every reboot and logged everyone out of
+# Kibana. Retry instead.
+# A 401 that never goes away means the file doesn't match the data disk (e.g. a new data
+# disk under an old root disk): delete the file by hand and the next try resets it.
 code=$(es --output /dev/null --write-out '%{http_code}' "${url}/_security/_authenticate")
 case "${code}" in
   200) ;;
   401)
-    echo "elastic password rejected: removing ${password_file}, the next try resets it" >&2
-    rm -f "${password_file}"
+    echo "elastic password rejected (normal for a minute after a restart). If this keeps" \
+      "failing, the password file doesn't match this cluster: remove ${password_file} to reset it" >&2
     exit 1
     ;;
   *)

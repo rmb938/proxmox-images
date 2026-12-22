@@ -51,7 +51,10 @@ is up; it fails and retries every 30 s until Elasticsearch answers. Every step i
 1. If `/etc/elasticsearch/elastic_password` (root:elasticsearch 0640) is missing,
    `elasticsearch-reset-password` sets a new `elastic` password and writes it there. That covers
    first boot and a new root disk on an old data disk. If the cluster rejects the password
-   (HTTP 401), the file is removed and the next try resets it.
+   (HTTP 401), it only retries: Elasticsearch also answers 401 for a minute after a restart.
+   A 401 that never stops (the setup unit keeps restarting) means the file doesn't match the
+   data disk, e.g. a new data disk under an old root disk: remove the file and the next try
+   resets the password.
 2. PUTs the bodies in `/usr/local/share/elasticsearch-setup/`:
    - ILM policy `logs-homelab`: rollover at 30 days or 50 GB per primary shard, delete after
      365 days.
