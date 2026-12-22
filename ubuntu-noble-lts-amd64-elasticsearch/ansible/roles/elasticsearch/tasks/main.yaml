@@ -107,6 +107,22 @@
     mode: "0644"
   with_fileglob:
     - ../files/usr/local/share/elasticsearch-setup/*.json
+
+- name: Elasticsearch single-node replicas script
+  ansible.builtin.copy:
+    src: usr/local/sbin/elasticsearch-single-node-replicas
+    dest: /usr/local/sbin/elasticsearch-single-node-replicas
+    owner: root
+    group: root
+    mode: "0755"
+
+# Hourly, so indices made later (Kibana features, upgrades) don't leave the cluster yellow.
+- name: Cron to drop unassignable replicas
+  ansible.builtin.cron:
+    name: "elasticsearch single-node replicas"
+    special_time: "hourly"
+    job: /usr/local/sbin/elasticsearch-single-node-replicas
+    state: present
 # End setup
 
 # Start certificates
