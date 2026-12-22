@@ -29,7 +29,8 @@ Both units restart forever until their dependencies are reachable.
 - Heap: Elasticsearch's default automatic sizing from the VM's RAM.
 - The package's install-time security auto-configuration (CA, keystores, elastic password hash)
   is removed in the image, since every clone would share it.
-- Logs: the JSON logs in `/var/log/elasticsearch/` go to fluent-bit with
+- Logs: the JSON (Elastic Common Schema) logs in `/var/log/elasticsearch/` (server,
+  deprecation, indexing/search slow logs, ES|QL query log) go to fluent-bit with
   `service.name: elasticsearch.service`.
 
 ## Upgrades
