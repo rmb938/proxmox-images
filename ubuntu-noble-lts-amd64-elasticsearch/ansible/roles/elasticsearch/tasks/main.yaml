@@ -30,7 +30,7 @@
 # On install the package auto-configures security: a CA, HTTP and transport keystores,
 # and an elastic password hash in elasticsearch.keystore. Every clone would share them,
 # so drop them all: the per-boot 10_keystore.sh makes a fresh keystore, the step cert
-# replaces the HTTP keystore, and B26b sets the elastic password.
+# replaces the HTTP keystore, and elasticsearch-setup sets the elastic password.
 - name: Remove the package's security auto-configuration
   ansible.builtin.file:
     path: "{{ item }}"
@@ -79,6 +79,36 @@
     mode: "0640"
 # End config
 
+# Start setup
+# Run on every boot by elasticsearch-setup.service: elastic password file, ILM policy,
+# fluent-bit-logs index template, fluent-bit role + user.
+- name: Elasticsearch setup script
+  ansible.builtin.copy:
+    src: usr/local/sbin/elasticsearch-setup
+    dest: /usr/local/sbin/elasticsearch-setup
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Elasticsearch setup request bodies dir
+  ansible.builtin.file:
+    path: /usr/local/share/elasticsearch-setup
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Elasticsearch setup request bodies
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/usr/local/share/elasticsearch-setup/{{ item | basename }}"
+    owner: root
+    group: root
+    mode: "0644"
+  with_fileglob:
+    - ../files/usr/local/share/elasticsearch-setup/*.json
+# End setup
+
 # Start certificates
 - name: Create certificates directory
   ansible.builtin.file:
@@ -122,6 +152,12 @@
   ansible.builtin.template:
     src: etc/systemd/system/elasticsearch.service.d/override.conf
     dest: /etc/systemd/system/elasticsearch.service.d/override.conf
+    mode: "0644"
+
+- name: Elasticsearch setup systemd
+  ansible.builtin.template:
+    src: etc/systemd/system/elasticsearch-setup.service
+    dest: /etc/systemd/system/elasticsearch-setup.service
     mode: "0644"
 
 # Not enabled: the per-boot 99_elasticsearch.sh starts it once the data disk and keystore

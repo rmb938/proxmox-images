@@ -1,0 +1,13 @@
+{
+  "indices": [
+    {
+      "names": [
+        "fluent-bit-logs"
+      ],
+      "privileges": [
+        "auto_configure",
+        "create_doc"
+      ]
+    }
+  ]
+}
