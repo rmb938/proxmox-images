@@ -20,8 +20,10 @@ BRIDGE="${BRIDGE:-vmbr0v52}"
 POOL="${POOL:-images}"
 # The cloud image disk is ~3.5G, too small for the image builds. cloud-init
 # grows the root filesystem to fill the disk on first boot. Empty keeps the
-# cloud image size.
-DISK_SIZE="${DISK_SIZE-10G}"
+# cloud image size. Every image and every VM clone keeps this size (tf_proxmox doesn't
+# resize the root disk), so it must fit the largest image's build (packages + Trivy DB)
+# and its logs at runtime. 10G ran out on the elasticsearch image (ES + Kibana).
+DISK_SIZE="${DISK_SIZE-20G}"
 EFIDISK_OPTS="${EFIDISK_OPTS:-efitype=4m,pre-enrolled-keys=1}"
 KEEP="${KEEP:-5}"
 
