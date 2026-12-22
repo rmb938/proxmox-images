@@ -1,0 +1,23 @@
+#!/bin/bash
+# {{ ansible_managed }}
+# Hourly (cron): rekey Kibana's step cert when it has under 30 days left, and restart Kibana
+# if it changed. Elastic's docs don't say Kibana reloads its TLS cert by itself, so restart.
+# Rekey needs to happen against the CA, RA's don't support rekey
+# https://smallstep.com/docs/step-ca/registration-authority-ra-mode/#stepcas-limitations
+
+set -euo pipefail
+
+cert=/etc/kibana/certs/kibana.crt
+key=/etc/kibana/certs/kibana.key
+
+before=$(sha256sum "${cert}")
+step ca rekey "${cert}" "${key}" \
+  --kty EC --crv P-384 \
+  --ca-url {{ step_ca_url }} \
+  --root /usr/local/share/ca-certificates/smallstep-homelab-prod.crt \
+  --force --expires-in 720h
+
+if [[ "$(sha256sum "${cert}")" != "${before}" ]]; then
+  chown kibana:kibana "${cert}" "${key}"
+  systemctl restart kibana.service
+fi
