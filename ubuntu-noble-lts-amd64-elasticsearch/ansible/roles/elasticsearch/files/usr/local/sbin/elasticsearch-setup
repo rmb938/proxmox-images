@@ -60,7 +60,7 @@ put() {
   echo
 }
 
-# fluent-bit writes to logs-fluentbit-default, so Elasticsearch's built-in `logs` index
+# fluent-bit writes to logs-fluentbit-us_homelab1.hl, so Elasticsearch's built-in `logs` index
 # template (logs-*-*) applies: logsdb, ignore_malformed, failure store, ... logs@custom is
 # its hook for our own settings (retention, single node).
 put /_ilm/policy/logs-homelab ilm-logs-homelab.json

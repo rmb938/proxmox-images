@@ -2,7 +2,7 @@
   "indices": [
     {
       "names": [
-        "logs-fluentbit-default"
+        "logs-fluentbit-us_homelab1.hl"
       ],
       "privileges": [
         "auto_configure",

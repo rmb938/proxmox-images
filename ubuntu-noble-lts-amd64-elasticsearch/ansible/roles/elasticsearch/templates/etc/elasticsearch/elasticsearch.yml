@@ -24,6 +24,6 @@ xpack.security.transport.ssl.enabled: false
 # Don't download GeoIP databases from Elastic: nothing here uses them.
 ingest.geoip.downloader.enabled: false
 
-# Only system indices and logs-*-* data streams (fluent-bit's logs-fluentbit-default,
+# Only system indices and logs-*-* data streams (fluent-bit's logs-fluentbit-us_homelab1.hl,
 # from the built-in `logs` index template) may be auto-created.
 action.auto_create_index: .monitoring*,.watches,.triggered_watches,.watcher-history*,.ml*,.apm*,.async-search,.internal*,.kibana*,.security*,.slo*,logs-*-*
