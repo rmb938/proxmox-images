@@ -7,6 +7,10 @@
     is_packer: true
     step_ca_url: "https://step-ca.us-homelab1.hl.rmb938.me"
     step_ca_fingerprint: "111301fb085dfc83f5390c0be68df3d68f5584853df0cb4c442383c33f2bd83a"
+    # Every Proxmox VM is <app>.us-homelab1.hl.rmb938.me. fluent-bit: cloud.* fields and
+    # the data stream logs-fluentbit-us_homelab1.hl.
+    cloud_provider: hl
+    cloud_region: us-homelab1
   post_tasks:
     # Proxmox VMs only (not in the bootstrap role: OpenStack guests can boot from snapshots).
     # cloud-init trusts its cache instead of comparing instance-ids, so a rewritten
