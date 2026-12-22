@@ -35,9 +35,18 @@ tar -xzvf /tmp/trivy.tar.gz -C /tmp/trivy
 
 # Run, saving JSON so the table and the summary come from the same scan. 'rootfs', not 'fs':
 # 'fs' only reads lock files, so it skips installed Go binaries (bao, consul, ...) and jars.
+# Hiding dpkg's *.md5sums: Trivy drops any Go binary/jar a dpkg package owns (it assumes the OS
+# scan covers it), which silently hid /usr/bin/bao from the openbao .deb. OS packages still come
+# from /var/lib/dpkg/status. Cost: Ubuntu-packaged binaries (e.g. prometheus-node-exporter) are
+# scanned too and may show CVEs Ubuntu already patched.
+# Skipping /usr/lib/python3/dist-packages: Ubuntu's python3-* debs install there and the OS scan
+# covers them; Trivy's upstream-version match ignores Ubuntu's backported fixes (false positives).
+# pip (/usr/local/lib/python3.*/dist-packages) and venvs (/opt/...) are still scanned. Gap: a
+# non-Ubuntu .deb (or anything outside dpkg) putting Python modules here would go unscanned.
 sudo /tmp/trivy/trivy rootfs --timeout 15m --skip-files '/etc/ssh/ssh_host_*_key' --skip-dirs /dev --skip-dirs /proc \
   --skip-dirs /sys --skip-dirs /run --skip-dirs /var/run --skip-dirs /tmp --skip-dirs /var/cache/apt \
-  --skip-files /etc/ssl/private/ssl-cert-snakeoil.key \
+  --skip-files /etc/ssl/private/ssl-cert-snakeoil.key --skip-files '/var/lib/dpkg/info/*.md5sums' \
+  --skip-dirs /usr/lib/python3/dist-packages \
   --skip-dirs /var/lib/apt/lists -s HIGH,CRITICAL --scanners vuln,misconfig,secret \
   --format json --output /tmp/trivy-report.json /
 df -h /
@@ -80,6 +89,12 @@ print(f"    Fixable:   {len(fixable)} have a fixed version, {len(unique) - len(f
 if top:
     print("    Top pkgs:  " + ", ".join(f"{name} ({len(ids)})" for name, ids in top))
 print(f"    Misconfig: {misconfigs} failed, Secrets: {secrets}")
+
+# Every language target Trivy scanned, clean ones too (the table hides targets with no findings)
+lang = [r for r in results if r.get("Class") == "lang-pkgs"]
+print(f"    Scanned:   {len(lang)} language targets")
+for r in lang:
+    print(f"      {r.get('Target')} ({r.get('Type')}): {len(r.get('Vulnerabilities') or [])} HIGH/CRITICAL")
 EOF
 set -x
 
