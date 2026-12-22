@@ -1,0 +1,15 @@
+# {{ ansible_managed }}
+# Not enabled: started with elasticsearch.service by the per-boot 99_elasticsearch.sh.
+
+[Unit]
+Description=Elasticsearch setup (elastic password, ILM, index template, fluent-bit user)
+After=elasticsearch.service
+# Keep retrying until Elasticsearch answers (no startup order).
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/elasticsearch-setup
+Restart=on-failure
+RestartSec=30

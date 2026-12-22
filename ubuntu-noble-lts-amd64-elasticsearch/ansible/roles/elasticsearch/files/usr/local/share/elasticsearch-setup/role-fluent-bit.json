@@ -1,0 +1,13 @@
+{
+  "indices": [
+    {
+      "names": [
+        "logs-fluentbit-us_homelab1.hl"
+      ],
+      "privileges": [
+        "auto_configure",
+        "create_doc"
+      ]
+    }
+  ]
+}

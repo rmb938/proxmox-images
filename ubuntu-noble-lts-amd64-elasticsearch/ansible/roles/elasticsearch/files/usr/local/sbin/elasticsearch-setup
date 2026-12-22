@@ -1,0 +1,71 @@
+#!/bin/bash
+# Per-boot Elasticsearch setup, run by elasticsearch-setup.service (started by the per-boot
+# 99_elasticsearch.sh). Idempotent: every PUT replaces its object with the same body.
+# Any failure (Elasticsearch not up yet, DNS, ...) exits non-zero and systemd retries
+# every 30 s.
+# No `set -x`: it would print the elastic password.
+
+set -euo pipefail
+
+url="https://$(hostname -f):9200"
+password_file=/etc/elasticsearch/elastic_password
+bodies=/usr/local/share/elasticsearch-setup
+root_ca=/usr/local/share/ca-certificates/smallstep-homelab-prod.crt
+
+# curl as elastic. The password goes in through a config file on a pipe, not argv (ps).
+es() {
+  curl --silent --show-error \
+    --cacert "${root_ca}" \
+    --config <(printf 'user = "elastic:%s"\n' "$(<"${password_file}")") \
+    "$@"
+}
+
+# The password file is on the root disk, the security index on the data disk. On first
+# boot, or on a new root disk (image rebuild) that kept the data disk, set a new password.
+if [[ ! -s "${password_file}" ]]; then
+  echo "No ${password_file}: resetting the elastic password"
+  password=$(ES_PATH_CONF=/etc/elasticsearch /usr/share/elasticsearch/bin/elasticsearch-reset-password \
+    --url "${url}" -u elastic -s -b)
+  if [[ -z "${password}" || "${password}" == *[[:space:]]* ]]; then
+    echo "elasticsearch-reset-password printed something that isn't a password" >&2
+    exit 1
+  fi
+  tmp=$(mktemp "${password_file}.XXXXXX")
+  printf '%s' "${password}" >"${tmp}"
+  chown root:elasticsearch "${tmp}"
+  chmod 0640 "${tmp}"
+  mv "${tmp}" "${password_file}"
+fi
+
+# A password the cluster rejects (e.g. a new data disk under an old root disk): drop it,
+# so the next try resets it.
+code=$(es --output /dev/null --write-out '%{http_code}' "${url}/_security/_authenticate")
+case "${code}" in
+  200) ;;
+  401)
+    echo "elastic password rejected: removing ${password_file}, the next try resets it" >&2
+    rm -f "${password_file}"
+    exit 1
+    ;;
+  *)
+    echo "Elasticsearch not ready (HTTP ${code})" >&2
+    exit 1
+    ;;
+esac
+
+put() {
+  echo "PUT ${1}"
+  es --fail-with-body --request PUT --header 'Content-Type: application/json' \
+    --data-binary "@${bodies}/${2}" "${url}${1}"
+  echo
+}
+
+# fluent-bit writes to logs-fluentbit-us_homelab1.hl, so Elasticsearch's built-in `logs` index
+# template (logs-*-*) applies: logsdb, ignore_malformed, failure store, ... logs@custom is
+# its hook for our own settings (retention, single node).
+put /_ilm/policy/logs-homelab ilm-logs-homelab.json
+put /_component_template/logs@custom component-template-logs-custom.json
+put /_security/role/fluent-bit role-fluent-bit.json
+put /_security/user/fluent-bit user-fluent-bit.json
+
+echo "Elasticsearch setup done"

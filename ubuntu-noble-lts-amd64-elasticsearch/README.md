@@ -19,7 +19,46 @@ Nothing VM-specific is baked in. On every boot (cloud-init per-boot):
    RA's ACME http-01, into `/etc/elasticsearch/certs/`). An hourly cron rekeys it against
    step-ca; Elasticsearch reloads the files by itself.
 
-Both units restart forever until their dependencies are reachable.
+   It also starts `elasticsearch-setup.service` (below).
+
+All three units restart forever until their dependencies are reachable.
+
+## Setup (every boot)
+
+`elasticsearch-setup.service` runs `/usr/local/sbin/elasticsearch-setup` after Elasticsearch
+is up; it fails and retries every 30 s until Elasticsearch answers. Every step is idempotent:
+
+1. If `/etc/elasticsearch/elastic_password` (root:elasticsearch 0640) is missing,
+   `elasticsearch-reset-password` sets a new `elastic` password and writes it there. That covers
+   first boot and a new root disk on an old data disk. If the cluster rejects the password
+   (HTTP 401), the file is removed and the next try resets it.
+2. PUTs the bodies in `/usr/local/share/elasticsearch-setup/`:
+   - ILM policy `logs-homelab`: rollover at 30 days or 50 GB per primary shard, delete after
+     365 days.
+   - Component template `logs@custom`: the hook in Elasticsearch's built-in `logs` index
+     template (`logs-*-*`) for our settings: ILM policy `logs-homelab` (the built-in `logs`
+     policy never deletes), 0 replicas (one node), 2000 fields.
+   - Role `fluent-bit` (`auto_configure` + `create_doc` on `logs-fluentbit-us_homelab1.hl`)
+     and user `fluent-bit`, password `fluent-bit`. The writer credential is public on purpose:
+     logging must not depend on OpenBao, and the role can only add docs to the homelab's own
+     stream. Another site would get its own user and role for its own stream.
+
+Use the `elastic` password from the file on the node; don't copy it elsewhere.
+
+## Logs data stream
+
+Every homelab host's fluent-bit writes to the data stream `logs-fluentbit-us_homelab1.hl`
+(`logs-<dataset>-<namespace>`, namespace = `<region>.<provider>` like the hostnames, with `-`
+as `_`; set by ansible-bootstrap-role's `cloud_region` / `cloud_provider`, which also become the
+`cloud.region` / `cloud.provider` fields). Search all sites with `logs-*`, all of the homelab
+with `logs-*-*.hl`. The name puts the built-in `logs` index template to work instead of one of
+our own. From it: logsdb mode,
+`best_compression`, `ignore_malformed` and `ignore_dynamic_beyond_limit` (a field of the wrong
+type, or past the field limit, is skipped and listed in `_ignored` instead of the doc being
+rejected), `@timestamp` set at ingest if missing, and the **failure store**: docs that still
+fail (e.g. an object-vs-value mapping clash) go to `<stream>::failures`
+instead of being dropped. Kibana's Data Set Quality page shows both (degraded and failed docs).
+`action.auto_create_index` allows `logs-*-*`, so the first write creates the stream.
 
 ## Config
 
