@@ -1,0 +1,33 @@
+#!/bin/bash
+# Hourly (cron): this is a one-node cluster, so a replica can never be assigned. Indices that
+# Elasticsearch or Kibana create with replicas (e.g. Kibana Security's threat-intel indices)
+# leave the cluster yellow; set number_of_replicas to 0 on every index with an unassigned
+# replica. Our own logs stream gets 0 replicas from logs@custom already.
+# No `set -x`: it would print the elastic password.
+
+set -euo pipefail
+
+url="https://$(hostname -f):9200"
+password_file=/etc/elasticsearch/elastic_password
+root_ca=/usr/local/share/ca-certificates/smallstep-homelab-prod.crt
+
+# Not set up yet (elasticsearch-setup.service makes it); the next run tries again.
+[[ -s "${password_file}" ]] || exit 0
+
+# curl as elastic. The password goes in through a config file on a pipe, not argv (ps).
+es() {
+  curl --silent --show-error --fail-with-body \
+    --cacert "${root_ca}" \
+    --config <(printf 'user = "elastic:%s"\n' "$(<"${password_file}")") \
+    "$@"
+}
+
+indices=$(es "${url}/_cat/shards?h=index,prirep,state" |
+  awk '$2 == "r" && $3 == "UNASSIGNED" { print $1 }' | sort -u)
+
+for index in ${indices}; do
+  echo "${index}: unassigned replica, setting number_of_replicas to 0"
+  es --request PUT --header 'Content-Type: application/json' \
+    --data '{"index":{"number_of_replicas":0}}' "${url}/${index}/_settings"
+  echo
+done

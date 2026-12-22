@@ -65,6 +65,12 @@ is up; it fails and retries every 30 s until Elasticsearch answers. Every step i
 
 Use the `elastic` password from the file on the node; don't copy it elsewhere.
 
+An hourly cron (`elasticsearch-single-node-replicas`) sets `number_of_replicas: 0` on any
+index with an unassigned replica. With one node a replica can never be placed, and some
+indices that Kibana makes itself (e.g. Security's `.kibana-threat-intel-sources`,
+`.threat-intel-indicators`, `.kibana-threat-reports`) come with one, which turns the cluster
+yellow. So up to an hour after Kibana first starts, yellow is expected.
+
 ## Logs data stream
 
 Every homelab host's fluent-bit writes to the data stream `logs-fluentbit-us_homelab1.hl`
