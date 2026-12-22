@@ -1,0 +1,23 @@
+# {{ ansible_managed }}
+
+[Unit]
+Description="Generate Step CA certificates for elasticsearch"
+
+Requires=network-online.target
+
+After=network-online.target
+ConditionFileNotEmpty=!/etc/elasticsearch/certs/elasticsearch.crt
+# Keep retrying until step-ca is reachable (no startup order).
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+
+# HOSTNAME is set by the per-boot 00_hostname_env.sh; started via elasticsearch.service from 99_elasticsearch.sh.
+ExecStart=/usr/bin/step ca certificate ${HOSTNAME} /etc/elasticsearch/certs/elasticsearch.crt /etc/elasticsearch/certs/elasticsearch.key --kty EC --crv P-384 --ca-url {{ step_ra_acme_url }} --root /usr/local/share/ca-certificates/smallstep-homelab-prod.crt
+ExecStart=/usr/bin/chown elasticsearch:elasticsearch /etc/elasticsearch/certs/elasticsearch.crt /etc/elasticsearch/certs/elasticsearch.key
+KillMode=process
+KillSignal=SIGINT
+Restart=on-failure
+RestartSec=30

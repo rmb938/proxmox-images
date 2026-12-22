@@ -1,0 +1,148 @@
+---
+# Start Elasticsearch package
+# Key fingerprint 4609 5ACC 8548 582C 1A26 99A9 D27D 666C D88E 42B4, as in Elastic's
+# "Install Elasticsearch with a Debian package" docs. Re-check both if the hash changes.
+- name: Elastic keyring
+  ansible.builtin.get_url:
+    url: https://artifacts.elastic.co/GPG-KEY-elasticsearch
+    dest: /usr/share/keyrings/elasticsearch-keyring.asc
+    checksum: sha256:db52809c5f6b27f9c2bed45cb43e398c659275f3d35305653c6750a0db90f5eb
+    mode: "0644"
+
+- name: Add Elastic repo
+  ansible.builtin.apt_repository:
+    repo: >
+      deb [signed-by=/usr/share/keyrings/elasticsearch-keyring.asc arch=amd64]
+      https://artifacts.elastic.co/packages/9.x/apt stable main
+    filename: elastic-9.x
+    state: present
+
+- name: Install Elasticsearch
+  ansible.builtin.apt:
+    name: "elasticsearch={{ elasticsearch_version }}"
+
+# Upgrades are image rebuilds with a new elasticsearch_version.
+- name: Hold Elasticsearch
+  ansible.builtin.dpkg_selections:
+    name: elasticsearch
+    selection: hold
+
+# On install the package auto-configures security: a CA, HTTP and transport keystores,
+# and an elastic password hash in elasticsearch.keystore. Every clone would share them,
+# so drop them all: the per-boot 10_keystore.sh makes a fresh keystore, the step cert
+# replaces the HTTP keystore, and B26b sets the elastic password.
+- name: Remove the package's security auto-configuration
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  with_items:
+    - /etc/elasticsearch/elasticsearch.keystore
+    - /etc/elasticsearch/certs
+# End Elasticsearch package
+
+# Start Cloud Init Scripts
+# The same per-boot plumbing as the openbao image. per-boot: 00 sets HOSTNAME, 98 runs
+# custom-per-boot (00: LVM data disk via custom/format_mount.sh; 10: keystore), 99 starts
+# Elasticsearch.
+- name: Cloud Init script dirs
+  ansible.builtin.file:
+    path: "/var/lib/cloud/scripts/{{ item }}"
+    state: directory
+    mode: "0755"
+    owner: root
+    group: root
+  with_items:
+    - per-boot
+    - custom
+    - custom-per-boot
+
+- name: Cloud Init scripts
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/var/lib/cloud/scripts/{{ item | dirname | basename }}/{{ item | basename }}"
+    mode: "0755"
+    owner: root
+    group: root
+  with_fileglob:
+    - ../files/var/lib/cloud/scripts/per-boot/*.sh
+    - ../files/var/lib/cloud/scripts/custom/*.sh
+    - ../files/var/lib/cloud/scripts/custom-per-boot/*.sh
+# End Cloud Init Scripts
+
+# Start config
+- name: Elasticsearch config
+  ansible.builtin.template:
+    src: etc/elasticsearch/elasticsearch.yml
+    dest: /etc/elasticsearch/elasticsearch.yml
+    owner: root
+    group: elasticsearch
+    mode: "0640"
+# End config
+
+# Start certificates
+- name: Create certificates directory
+  ansible.builtin.file:
+    path: /etc/elasticsearch/certs
+    state: directory
+    owner: root
+    group: elasticsearch
+    mode: "0750"
+
+- name: Elasticsearch step certs systemd
+  ansible.builtin.template:
+    src: etc/systemd/system/elasticsearch-step-certs.service
+    dest: /etc/systemd/system/elasticsearch-step-certs.service
+    mode: "0644"
+
+- name: Cron to renew Elasticsearch certificates
+  ansible.builtin.cron:
+    name: "renew elasticsearch certificates"
+    special_time: "hourly"
+    # Rekey needs to happen against the CA, RA's don't support rekey
+    # https://smallstep.com/docs/step-ca/registration-authority-ra-mode/#stepcas-limitations
+    # No reload: Elasticsearch reloads the cert files when they change.
+    job: >-
+      step ca rekey /etc/elasticsearch/certs/elasticsearch.crt
+      /etc/elasticsearch/certs/elasticsearch.key
+      --kty EC --crv P-384
+      --ca-url {{ step_ca_url }}
+      --root /usr/local/share/ca-certificates/smallstep-homelab-prod.crt
+      --force --expires-in 720h
+    state: present
+# End certificates
+
+# Start systemd
+- name: Create Elasticsearch systemd override folder
+  ansible.builtin.file:
+    path: /etc/systemd/system/elasticsearch.service.d/
+    state: directory
+    mode: "0755"
+
+- name: Elasticsearch systemd override
+  ansible.builtin.template:
+    src: etc/systemd/system/elasticsearch.service.d/override.conf
+    dest: /etc/systemd/system/elasticsearch.service.d/override.conf
+    mode: "0644"
+
+# Not enabled: the per-boot 99_elasticsearch.sh starts it once the data disk and keystore
+# are ready.
+- name: Disable Elasticsearch
+  ansible.builtin.systemd_service:
+    name: elasticsearch.service
+    enabled: false
+    daemon_reload: true
+# End systemd
+
+# Start log shipping
+- name: Fluent-bit config for the Elasticsearch logs
+  ansible.builtin.template:
+    src: "etc/{{ item }}"
+    dest: "/etc/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  with_items:
+    - fluent-bit-inputs.d/50_elasticsearch.conf
+    - fluent-bit-parsers.d/50_elasticsearch.conf
+    - fluent-bit-filters.d/50_elasticsearch.conf
+# End log shipping
