@@ -1,9 +1,9 @@
 # ubuntu-noble-lts-amd64-elasticsearch
 
-Single-node Elasticsearch 9.x for `elasticsearch.us-homelab1.hl.rmb938.me`, the log store
-every host's fluent-bit writes to. Replaces `ansible_elasticsearch`. The VM is created by the
-desktop-applied `sensitive/` root in `tf_proxmox` (pool `sensitive`, data disk for
-`/var/lib/elasticsearch`).
+Single-node Elasticsearch 9.x and Kibana for `elasticsearch.us-homelab1.hl.rmb938.me`, the
+log store every host's fluent-bit writes to. Replaces `ansible_elasticsearch`. The VM is
+created by the desktop-applied `sensitive/` root in `tf_proxmox` (pool `sensitive`, data disk
+for `/var/lib/kibana` and `/var/lib/elasticsearch`).
 
 ## Boot
 
@@ -11,17 +11,37 @@ Nothing VM-specific is baked in. On every boot (cloud-init per-boot):
 
 1. `00_hostname_env.sh`: `HOSTNAME` = `hostname -f` in the systemd environment.
 2. `98_custom_per_boot.sh` runs `custom-per-boot/`:
-   - `00_format_mount.sh`: LVM + XFS on the second disk (`scsi1`), created on first boot,
-     mounted at `/var/lib/elasticsearch`.
+   - `00_format_mount.sh`: LVM + XFS on the second disk (`scsi1`), created on first boot:
+     a 1 GiB LV at `/var/lib/kibana`, then the rest at `/var/lib/elasticsearch`.
    - `10_keystore.sh`: creates `/etc/elasticsearch/elasticsearch.keystore` on first boot.
+   - `20_kibana.sh`: builds Kibana's keystore (below).
 3. `99_elasticsearch.sh`: starts `elasticsearch.service`, which pulls in
    `elasticsearch-step-certs.service` (first boot only: step cert for `${HOSTNAME}` via the
    RA's ACME http-01, into `/etc/elasticsearch/certs/`). An hourly cron rekeys it against
    step-ca; Elasticsearch reloads the files by itself.
 
    It also starts `elasticsearch-setup.service` (below).
+4. `99_kibana.sh`: starts `kibana.service`, which pulls in `kibana-step-certs.service` (its
+   own step cert for the same name, after Elasticsearch's since both use :80 for http-01). An
+   hourly cron (`kibana-cert-rekey`) rekeys it and restarts Kibana when it changed.
 
-All three units restart forever until their dependencies are reachable.
+All these units restart forever until their dependencies are reachable.
+
+## Kibana
+
+`https://elasticsearch.us-homelab1.hl.rmb938.me:5601`; log in as `elastic`. `kibana.yml` is
+static (`${HOSTNAME}` from the systemd environment); the secrets are in
+`/etc/kibana/kibana.keystore`, which `20_kibana.sh` builds anew on every boot from:
+
+- `/etc/kibana/service_account_token` (root disk): a file-based `elastic/kibana` service
+  account token, created with `elasticsearch-service-tokens` when the file is missing (so a new
+  root disk gets a new token; Elasticsearch keeps it in `/etc/elasticsearch/service_tokens`).
+- `/var/lib/kibana/encryption-keys` (data disk): from `kibana-encryption-keys generate` on
+  first boot. On the data disk so encrypted saved objects (rules, connectors) and sessions
+  survive an image rebuild.
+
+Kibana logs to stdout, so journald ships them (`service.name: kibana.service`). Telemetry is
+off.
 
 ## Setup (every boot)
 
@@ -74,6 +94,6 @@ instead of being dropped. Kibana's Data Set Quality page shows both (degraded an
 
 ## Upgrades
 
-The package is pinned (`elasticsearch_version` in `ansible/site.yaml`) and held. Upgrade by
-bumping it and rebuilding the image. Elastic's signing key is checked by its sha256 in the role;
+Both packages are pinned to the same version (`elasticsearch_version` in `ansible/site.yaml`)
+and held. Upgrade by bumping it and rebuilding the image. Elastic's signing key is checked by its sha256 in the role;
 if that ever changes, re-check the fingerprint against Elastic's docs first.

@@ -3,11 +3,12 @@
   become: true
   roles:
     - elasticsearch
+    - kibana
   vars:
     is_packer: true
     step_ca_url: "https://step-ca.us-homelab1.hl.rmb938.me"
     step_ra_acme_url: "https://step-ca.us-homelab1.hl.rmb938.me:8443"
 
     # From the Elastic 9.x apt repo; apt checks the package against the repo's signed
-    # index. Kibana (B26c) uses the same version.
+    # index. Kibana uses the same version.
     elasticsearch_version: "9.6.0"

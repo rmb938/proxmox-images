@@ -1,0 +1,24 @@
+## {{ ansible_managed }}
+# Static: ${HOSTNAME} comes from the systemd environment (per-boot 00_hostname_env.sh).
+# Secrets (service account token, encryption keys) are in kibana.keystore (20_kibana.sh).
+
+path.data: /var/lib/kibana
+
+# HTTPS on every address with the step cert. Who may connect is the Proxmox firewall's job.
+server.host: "0.0.0.0"
+server.publicBaseUrl: "https://${HOSTNAME}:5601"
+server.ssl.enabled: true
+server.ssl.certificate: /etc/kibana/certs/kibana.crt
+server.ssl.key: /etc/kibana/certs/kibana.key
+
+# The local Elasticsearch by name, so its step cert verifies.
+elasticsearch.hosts: ["https://${HOSTNAME}:9200"]
+elasticsearch.ssl.certificateAuthorities:
+  - /usr/local/share/ca-certificates/smallstep-homelab-prod.crt
+
+# Logs: the default (pattern layout to stdout), so journald and the bootstrap role's
+# fluent-bit systemd input ship them as service.name kibana.service.
+
+# Don't send usage data to Elastic, and don't offer to.
+telemetry.optIn: false
+telemetry.allowChangingOptInStatus: false

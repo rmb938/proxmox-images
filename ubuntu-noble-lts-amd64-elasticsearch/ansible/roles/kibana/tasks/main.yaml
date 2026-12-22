@@ -1,0 +1,96 @@
+---
+# Start Kibana package
+# From the Elastic 9.x apt repo the elasticsearch role adds, same version as Elasticsearch.
+- name: Install Kibana
+  ansible.builtin.apt:
+    name: "kibana={{ elasticsearch_version }}"
+
+# Upgrades are image rebuilds with a new elasticsearch_version.
+- name: Hold Kibana
+  ansible.builtin.dpkg_selections:
+    name: kibana
+    selection: hold
+
+# 20_kibana.sh builds a fresh keystore on every boot; never ship one in the image.
+- name: Remove the package's keystore
+  ansible.builtin.file:
+    path: /etc/kibana/kibana.keystore
+    state: absent
+# End Kibana package
+
+# Start Cloud Init Scripts
+# The script dirs come from the elasticsearch role. custom-per-boot/20: service account token,
+# encryption keys, keystore; per-boot/99_kibana.sh starts Kibana.
+- name: Kibana Cloud Init scripts
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/var/lib/cloud/scripts/{{ item | dirname | basename }}/{{ item | basename }}"
+    mode: "0755"
+    owner: root
+    group: root
+  with_fileglob:
+    - ../files/var/lib/cloud/scripts/per-boot/*.sh
+    - ../files/var/lib/cloud/scripts/custom-per-boot/*.sh
+# End Cloud Init Scripts
+
+# Start config
+- name: Kibana config
+  ansible.builtin.template:
+    src: etc/kibana/kibana.yml
+    dest: /etc/kibana/kibana.yml
+    owner: root
+    group: kibana
+    mode: "0640"
+# End config
+
+# Start certificates
+- name: Create Kibana certificates directory
+  ansible.builtin.file:
+    path: /etc/kibana/certs
+    state: directory
+    owner: root
+    group: kibana
+    mode: "0750"
+
+- name: Kibana step certs systemd
+  ansible.builtin.template:
+    src: etc/systemd/system/kibana-step-certs.service
+    dest: /etc/systemd/system/kibana-step-certs.service
+    mode: "0644"
+
+- name: Kibana cert rekey script
+  ansible.builtin.template:
+    src: usr/local/sbin/kibana-cert-rekey
+    dest: /usr/local/sbin/kibana-cert-rekey
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Cron to renew Kibana certificates
+  ansible.builtin.cron:
+    name: "renew kibana certificates"
+    special_time: "hourly"
+    job: /usr/local/sbin/kibana-cert-rekey
+    state: present
+# End certificates
+
+# Start systemd
+- name: Create Kibana systemd override folder
+  ansible.builtin.file:
+    path: /etc/systemd/system/kibana.service.d/
+    state: directory
+    mode: "0755"
+
+- name: Kibana systemd override
+  ansible.builtin.template:
+    src: etc/systemd/system/kibana.service.d/override.conf
+    dest: /etc/systemd/system/kibana.service.d/override.conf
+    mode: "0644"
+
+# Not enabled: the per-boot 99_kibana.sh starts it once the data disk and keystore are ready.
+- name: Disable Kibana
+  ansible.builtin.systemd_service:
+    name: kibana.service
+    enabled: false
+    daemon_reload: true
+# End systemd
