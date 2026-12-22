@@ -37,9 +37,11 @@ if [[ ! -s "${password_file}" ]]; then
   mv "${tmp}" "${password_file}"
 fi
 
-# Never drop the password on a 401: right after a restart, while the security index
-# recovers, Elasticsearch answers 401 for the right password too (deleting the file on it
-# reset the password on every reboot and logged everyone out of Kibana). Retry instead.
+# Never drop the password on a 401: for about a second after HTTP comes up, before the
+# node has recovered its indices into the cluster state, the reserved realm rejects the
+# right elastic password with 401 (then 503 until the security index's shards start).
+# Deleting the file on it reset the password on every reboot and logged everyone out of
+# Kibana. Retry instead.
 # A 401 that never goes away means the file doesn't match the data disk (e.g. a new data
 # disk under an old root disk): delete the file by hand and the next try resets it.
 code=$(es --output /dev/null --write-out '%{http_code}' "${url}/_security/_authenticate")
