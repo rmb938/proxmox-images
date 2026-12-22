@@ -90,7 +90,7 @@ instead of being dropped. Kibana's Data Set Quality page shows both (degraded an
   is removed in the image, since every clone would share it.
 - Logs: the JSON (Elastic Common Schema) logs in `/var/log/elasticsearch/` (server,
   deprecation, indexing/search slow logs, ES|QL query log) go to fluent-bit with
-  `service.name: elasticsearch.service`.
+  `service.name: elasticsearch.service`. The service runs with `UMask=0027`, so they're 0640.
 
 ## Upgrades
 
