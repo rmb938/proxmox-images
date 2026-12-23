@@ -16,22 +16,33 @@
   ansible.builtin.get_url:
     url: https://packages.clickhouse.com/rpm/lts/repodata/repomd.xml.key
     dest: /usr/share/keyrings/clickhouse.asc
-    checksum: sha256:74c1dfd89393b27c5739ee579a5af661ebe628cef9c33222c6fb29d0b8d42ad0.
+    checksum: sha256:74c1dfd89393b27c5739ee579a5af661ebe628cef9c33222c6fb29d0b8d42ad0
     mode: "0644"
 
 - name: Add Clickhouse repo
   ansible.builtin.apt_repository:
     repo: >
-      deb [signed-by=/usr/share/keyrings/clickhouse.asc arch=amd64] https://packages.clickhouse.com/deb stable main
+      deb [signed-by=/usr/share/keyrings/clickhouse.asc arch=amd64] https://packages.clickhouse.com/deb lts main
     state: present
 
+# server and client depend on clickhouse-common-static of the same version.
 - name: Install Clickhouse
-  ansible.builtin.package:
+  ansible.builtin.apt:
     name:
-      - clickhouse-server
-      - clickhouse-client
+      - "clickhouse-server={{ clickhouse_version }}"
+      - "clickhouse-client={{ clickhouse_version }}"
+      - "clickhouse-common-static={{ clickhouse_version }}"
       # - clickhouse-keeper # Installed via clickhouse-server and conflicts with it
-    state: present
+
+# Upgrades are image rebuilds with a new clickhouse_version.
+- name: Hold Clickhouse
+  ansible.builtin.dpkg_selections:
+    name: "{{ item }}"
+    selection: hold
+  loop:
+    - clickhouse-server
+    - clickhouse-client
+    - clickhouse-common-static
 
 - name: Disable Clickhouse Server Service
   ansible.builtin.systemd_service:
