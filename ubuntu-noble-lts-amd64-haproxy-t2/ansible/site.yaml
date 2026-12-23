@@ -7,6 +7,11 @@
     is_packer: true
     step_ca_url: "https://step-ca.us-homelab1.hl.rmb938.me"
     step_ra_acme_url: "https://step-ca.us-homelab1.hl.rmb938.me:9443"
+
+    # LTS branch from ppa:vbernat/haproxy-<branch> (the newest LTS built for noble);
+    # the role installs <branch>.* and holds it.
+    haproxy_branch: "3.2"
+
     haproxy_hosts:
       hashi-vault:
         host: hashi-vault.haproxy.us-homelab1.hl.rmb938.me

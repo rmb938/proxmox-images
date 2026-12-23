@@ -116,15 +116,23 @@
     owner: consul
     group: consul
 
-- name: Add HAProxy 3.0 PPA
+- name: Add HAProxy PPA
   ansible.builtin.apt_repository:
-    repo: ppa:vbernat/haproxy-3.0
+    repo: "ppa:vbernat/haproxy-{{ haproxy_branch }}"
     state: present
 
+# The PPA keeps only the latest build of a branch, so pin the branch, not the
+# exact version.
 - name: Install HAProxy
   ansible.builtin.package:
-    name: 'haproxy=3.0.*'
+    name: "haproxy={{ haproxy_branch }}.*"
     state: present
+
+# Upgrades are image rebuilds (a new haproxy_branch for a branch change).
+- name: Hold HAProxy
+  ansible.builtin.dpkg_selections:
+    name: haproxy
+    selection: hold
 
 - name: Disable HAProxy
   ansible.builtin.systemd_service:
