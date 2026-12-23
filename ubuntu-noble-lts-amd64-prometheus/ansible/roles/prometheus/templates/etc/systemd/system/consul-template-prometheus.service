@@ -5,12 +5,12 @@ Description="consul-template-prometheus"
 Requires=network-online.target
 
 # we need the main vault agent
-Wants=vault.service consul-template-consul.service
+Wants=openbao.service consul-template-consul.service
 
 After=network-online.target
 
 # we need the main vault agent
-After=vault.service consul-template-consul.service
+After=openbao.service consul-template-consul.service
 
 ConditionFileNotEmpty=/etc/consul-template/consul-template-prometheus.hcl
 # Keep retrying until Vault/Consul are reachable (no startup order).

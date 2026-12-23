@@ -12,7 +12,7 @@ ConditionFileNotEmpty=!/etc/patroni/postgres-server.crt
 # This is just to prevent both processes from using port 80
 # We probably should just implement a common script and do
 # some locking
-After=vault-step-certs.service
+After=openbao-step-certs.service
 # Keep retrying until step-ca is reachable (no startup order).
 StartLimitIntervalSec=0
 
