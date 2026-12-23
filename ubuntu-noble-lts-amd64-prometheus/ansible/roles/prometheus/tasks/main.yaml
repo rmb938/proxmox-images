@@ -264,6 +264,7 @@
     group: grafana-pdc
     home: /etc/grafana-pdc
     create_home: false
+    shell: /usr/sbin/nologin
     state: present
     system: true
 
