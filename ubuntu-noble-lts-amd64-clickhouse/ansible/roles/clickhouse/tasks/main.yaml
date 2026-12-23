@@ -115,7 +115,7 @@
     url: "https://github.com/grafana/pdc-agent/releases/download/v0.0.47/pdc-agent_Linux_x86_64.tar.gz"
     dest: /var/lib/grafana-pdc.tar.gz
     checksum: "sha256:c51ffd7df641da8bb1490e45cf608d1366a7b71fd1d89404a7d1855c64bd5568."
-    mode: "0666"
+    mode: "0600"
 
 - name: Extract Grafana PDC archive
   ansible.builtin.unarchive:
@@ -129,6 +129,15 @@
     dest: /usr/local/bin/grafana-pdc
     mode: "0755"
     remote_src: true
+
+# The archive's files keep its uid/gid (no such user/group here), which fails CIS.
+- name: Remove Grafana PDC download leftovers
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /var/lib/grafana-pdc.tar.gz
+    - /var/lib/pdc-agent_Linux_x86_64
 
 - name: Create grafana-pdc group
   ansible.builtin.group:

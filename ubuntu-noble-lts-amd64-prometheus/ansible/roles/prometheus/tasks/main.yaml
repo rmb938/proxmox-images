@@ -51,7 +51,7 @@
     url: "https://github.com/prometheus/prometheus/releases/download/v3.2.1/prometheus-3.2.1.linux-amd64.tar.gz"
     dest: /tmp/prometheus.tar.gz
     checksum: "sha256:a622e3007c9109a7f470e1433cbd29bf392596715cf7eea8b81b37fa9d26b7be"
-    mode: "0666"
+    mode: "0600"
 
 - name: Extract Prometheus archive
   ansible.builtin.unarchive:
@@ -72,6 +72,15 @@
     dest: /usr/local/bin/promtool
     mode: "0755"
     remote_src: true
+
+# The archive's files keep its uid/gid (no such user/group here), which fails CIS.
+- name: Remove Prometheus download leftovers
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /tmp/prometheus.tar.gz
+    - /tmp/prometheus-3.2.1.linux-amd64
 
 - name: Create Prometheus Config Dir
   ansible.builtin.file:
@@ -219,7 +228,7 @@
     url: "https://github.com/grafana/pdc-agent/releases/download/v0.0.41/pdc-agent_Linux_x86_64.tar.gz"
     dest: /var/lib/grafana-pdc.tar.gz
     checksum: "sha256:c42d381ea6341674a785d3ace5d358c21f769393dbf91b8dd723f5ccb57188ed"
-    mode: "0666"
+    mode: "0600"
 
 - name: Extract Grafana PDC archive
   ansible.builtin.unarchive:
@@ -233,6 +242,15 @@
     dest: /usr/local/bin/grafana-pdc
     mode: "0755"
     remote_src: true
+
+# The archive's files keep its uid/gid (no such user/group here), which fails CIS.
+- name: Remove Grafana PDC download leftovers
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /var/lib/grafana-pdc.tar.gz
+    - /var/lib/pdc-agent_Linux_x86_64
 
 - name: Create grafana-pdc group
   ansible.builtin.group:
