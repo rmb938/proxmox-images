@@ -11,3 +11,12 @@
     # LTS branch from ppa:vbernat/haproxy-<branch> (the newest LTS built for noble);
     # the role installs <branch>.* and holds it.
     haproxy_branch: "3.2"
+
+    # From PGDG. apt.postgresql.org keeps only the last few builds; the role also adds
+    # apt-archive.postgresql.org (same signing key), which keeps every version, so old
+    # pins still install. The role installs these exact versions and holds them.
+    # A major bump also moves the data dir (/var/lib/postgresql/<major>) = new cluster.
+    postgresql_major: "18"
+    postgresql_version: "18.7-1.pgdg24.04+5"
+    patroni_version: "4.1.6-2.pgdg24.04+1"
+    pgbouncer_version: "1.26.2-1.pgdg24.04+1"

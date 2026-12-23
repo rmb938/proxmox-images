@@ -96,8 +96,8 @@ postgresql:
       sslcert: /etc/patroni/postgres-user-postgres.crt
       sslkey: /etc/patroni/postgres-user-postgres.key
       sslrootcert: system
-  bin_dir: /usr/lib/postgresql/17/bin/
-  data_dir: /var/lib/postgresql/17/patroni/
+  bin_dir: /usr/lib/postgresql/{{ postgresql_major }}/bin/
+  data_dir: /var/lib/postgresql/{{ postgresql_major }}/patroni/
   listen: 0.0.0.0:5432
   connect_address: "{% raw %}{{ (mustEnv "HOSTNAME") }}{% endraw %}:5432"
   proxy_address: "{% raw %}{{ (mustEnv "HOSTNAME") }}{% endraw %}:6432"

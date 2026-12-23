@@ -1,14 +1,14 @@
 ---
 # Start Cloud Init Scripts
 - name: Cloud Init Scripts
-  ansible.builtin.copy:
+  ansible.builtin.template:
     src: "{{ item }}"
     dest: "/var/lib/cloud/scripts/custom-per-boot/{{ item | basename }}"
     mode: "0755"
     owner: root
     group: root
   with_fileglob:
-    - ../files/var/lib/cloud/scripts/custom-per-boot/*.sh
+    - ../templates/var/lib/cloud/scripts/custom-per-boot/*.sh
 # End Cloud Init Scripts
 
 # Start Postgres
@@ -32,15 +32,37 @@
       https://apt.postgresql.org/pub/repos/apt {{ ansible_distribution_release }}-pgdg main
     state: present
 
+# Every version PGDG ever published, so pinned versions keep installing after
+# apt.postgresql.org drops them (https://apt-archive.postgresql.org/).
+- name: Add PostgreSQL archive repo
+  ansible.builtin.apt_repository:
+    repo: >
+      deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc]
+      https://apt-archive.postgresql.org/pub/repos/apt {{ ansible_distribution_release }}-pgdg-archive main
+    filename: apt-archive_postgresql_org
+    state: present
+
+# postgresql-NN needs postgresql-client-NN at the same version.
 - name: Install Patroni, PostgreSQL, and PgBouncer
-  ansible.builtin.package:
+  ansible.builtin.apt:
     name:
       - python3-psycopg2
       - python3-consul
-      - postgresql-17
-      - patroni
-      - pgbouncer
-    state: present
+      - "postgresql-{{ postgresql_major }}={{ postgresql_version }}"
+      - "postgresql-client-{{ postgresql_major }}={{ postgresql_version }}"
+      - "patroni={{ patroni_version }}"
+      - "pgbouncer={{ pgbouncer_version }}"
+
+# Upgrades are image rebuilds with new versions in site.yaml.
+- name: Hold PostgreSQL, Patroni, and PgBouncer
+  ansible.builtin.dpkg_selections:
+    name: "{{ item }}"
+    selection: hold
+  loop:
+    - "postgresql-{{ postgresql_major }}"
+    - "postgresql-client-{{ postgresql_major }}"
+    - patroni
+    - pgbouncer
 
 - name: Disable PostgreSQL Service
   ansible.builtin.systemd_service:
@@ -60,9 +82,9 @@
     state: stopped
     enabled: false
 
-- name: Remove PostgreSQL 17 Dir
+- name: Remove the default cluster's PostgreSQL Dir
   ansible.builtin.file:
-    path: /var/lib/postgresql/17
+    path: /var/lib/postgresql/{{ postgresql_major }}
     state: absent
 # End Postgres
 
