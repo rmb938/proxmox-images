@@ -7,3 +7,7 @@
     is_packer: true
     step_ca_url: "https://step-ca.us-homelab1.hl.rmb938.me"
     step_ra_acme_url: "https://step-ca.us-homelab1.hl.rmb938.me:8443"
+
+    # From ClickHouse's `lts` apt channel, which keeps every version; apt checks the
+    # packages against the repo's signed index.
+    clickhouse_version: "26.8.73.10"
