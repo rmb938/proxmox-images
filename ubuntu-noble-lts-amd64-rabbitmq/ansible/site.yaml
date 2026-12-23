@@ -7,3 +7,28 @@
     is_packer: true
     step_ca_url: "https://step-ca.us-homelab1.hl.rmb938.me"
     step_ra_acme_url: "https://step-ca.us-homelab1.hl.rmb938.me:8443"
+
+    # From Team RabbitMQ's apt repos, which keep most (not all) old versions; apt checks
+    # the packages against the repos' signed indexes. If a rebuild can't find a version,
+    # bump it. Erlang must be in the range RabbitMQ supports:
+    # https://www.rabbitmq.com/docs/which-erlang
+    rabbitmq_version: "4.4.1-1"
+    rabbitmq_erlang_version: "1:29.2.1-1"
+    rabbitmq_erlang_packages:
+      - erlang-base
+      - erlang-asn1
+      - erlang-crypto
+      - erlang-eldap
+      - erlang-ftp
+      - erlang-inets
+      - erlang-mnesia
+      - erlang-os-mon
+      - erlang-parsetools
+      - erlang-public-key
+      - erlang-runtime-tools
+      - erlang-snmp
+      - erlang-ssl
+      - erlang-syntax-tools
+      - erlang-tftp
+      - erlang-tools
+      - erlang-xmerl
