@@ -14,7 +14,7 @@ ConditionFileNotEmpty=!/etc/ssl/private/haproxy.crt
 # some locking
 # TODO: we really need locking, this is preventing from haproxy being started on startup
 #   and instead I need to make it a wants on glance-api
-After=vault-step-certs.service
+After=openbao-step-certs.service
 # Keep retrying until step-ca is reachable (no startup order).
 StartLimitIntervalSec=0
 
