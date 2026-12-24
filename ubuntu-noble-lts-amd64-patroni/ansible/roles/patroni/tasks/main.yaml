@@ -64,6 +64,13 @@
     - patroni
     - pgbouncer
 
+# postgresql-common creates postgres with /bin/bash, which fails CIS. Its
+# services run via systemd User=; for a shell use `sudo -u postgres bash`.
+- name: Postgres user has no login shell
+  ansible.builtin.user:
+    name: postgres
+    shell: /usr/sbin/nologin
+
 - name: Disable PostgreSQL Service
   ansible.builtin.systemd_service:
     name: postgresql
