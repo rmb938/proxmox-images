@@ -93,6 +93,22 @@
   ansible.builtin.file:
     path: /var/lib/postgresql/{{ postgresql_major }}
     state: absent
+
+# The packages start their defaults at install; these logs are never written
+# again (PostgreSQL and pgbouncer log to the journal) and fail CIS.
+- name: Find build-time PostgreSQL logs
+  ansible.builtin.find:
+    paths: /var/log/postgresql
+    patterns: "*.log*"
+  register: patroni_build_logs
+
+- name: Remove build-time PostgreSQL logs
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ patroni_build_logs.files }}"
+  loop_control:
+    label: "{{ item.path }}"
 # End Postgres
 
 - name: Patroni Config Dir
