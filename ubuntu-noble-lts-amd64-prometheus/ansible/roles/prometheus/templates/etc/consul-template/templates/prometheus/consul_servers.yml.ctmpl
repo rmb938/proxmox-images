@@ -7,7 +7,7 @@ scrape_configs:
     http_headers:
       X-Consul-Token:
         {%- raw %}
-        {{ with printf "consul/creds/%s" (mustEnv "CONSUL_ROLE") | secret }}
+        {{ with printf "consul/creds/app-%s" (mustEnv "CONSUL_ROLE") | secret }}
         secrets: ["{{ .Data.token }}"]
         {{- end }}
         {%- endraw %}
