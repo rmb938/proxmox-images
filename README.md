@@ -130,7 +130,8 @@ provisioner "shell" {
 
 ## Run
 
-Export the following environment variables
+Export the following environment variables, or put them in a `.env` file at the
+repo root (`build-image.sh` loads it if present; `export` is optional there)
 
 ```bash
 export PKR_VAR_proxmox_hostname=""
