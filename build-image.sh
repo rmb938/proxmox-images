@@ -21,8 +21,9 @@ output_family=$(basename ${image_path})
 
 # set -a exports every variable the file assigns, so plain KEY=value lines
 # (such as a 1Password environment mount writes) reach packer too.
+# -r, not -f: the 1Password mount is a named pipe, not a regular file.
 env_file="$(dirname "$0")/.env"
-if [[ -f "$env_file" ]]; then
+if [[ -r "$env_file" ]]; then
   set -a
   source "$env_file"
   set +a
