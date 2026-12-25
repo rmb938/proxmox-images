@@ -13,18 +13,16 @@
     haproxy_branch: "3.2"
 
     haproxy_hosts:
-      hashi-vault:
-        host: hashi-vault.haproxy.us-homelab1.hl.rmb938.me
+      openbao:
+        host: openbao.haproxy.us-homelab1.hl.rmb938.me
         config:
           - balance roundrobin
 
           - option forwardfor
           - option forwarded
 
-          # Vault Listener Config
-          # x_forwarded_for_authorized_addrs=["192.168.23.49", "192.168.23.50"]
-          # x_forwarded_for_client_cert_header="X-SSL-Client-Cert"
-          # x_forwarded_for_client_cert_header_decoders="BASE64"
+          # The OpenBao listener trusts X-SSL-Client-Cert (decoders URL, PEM) only from the t2 hosts;
+          # clientcert.lua sends exactly one header (the leaf), since OpenBao rejects two with a 400.
 
           # Strip any client-supplied cert header so only the cert haproxy verified is forwarded.
           - http-request del-header X-SSL-Client-Cert
@@ -33,9 +31,9 @@
 
           - option httpchk GET /v1/sys/health?standbycode=200
 
-          - server hashi-vault-1 hashi-vault-1.us-homelab1.hl.rmb938.me:8200 check resolvers nameservers init-addr last,libc,none observe layer7 on-error mark-down ssl verify required ca-file @system-ca # noqa: yaml[line-length]
-          - server hashi-vault-2 hashi-vault-2.us-homelab1.hl.rmb938.me:8200 check resolvers nameservers init-addr last,libc,none observe layer7 on-error mark-down ssl verify required ca-file @system-ca # noqa: yaml[line-length]
-          - server hashi-vault-3 hashi-vault-3.us-homelab1.hl.rmb938.me:8200 check resolvers nameservers init-addr last,libc,none observe layer7 on-error mark-down ssl verify required ca-file @system-ca # noqa: yaml[line-length]
+          - server openbao-1 openbao-1.us-homelab1.hl.rmb938.me:8200 check resolvers nameservers init-addr last,libc,none observe layer7 on-error mark-down ssl verify required ca-file @system-ca # noqa: yaml[line-length]
+          - server openbao-2 openbao-2.us-homelab1.hl.rmb938.me:8200 check resolvers nameservers init-addr last,libc,none observe layer7 on-error mark-down ssl verify required ca-file @system-ca # noqa: yaml[line-length]
+          - server openbao-3 openbao-3.us-homelab1.hl.rmb938.me:8200 check resolvers nameservers init-addr last,libc,none observe layer7 on-error mark-down ssl verify required ca-file @system-ca # noqa: yaml[line-length]
 
       hashi-consul:
         host: hashi-consul.haproxy.us-homelab1.hl.rmb938.me
