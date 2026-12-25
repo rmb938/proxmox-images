@@ -13,22 +13,32 @@ build_unix=$(date -d ${build_timestamp} +"%s")
 
 output_family=$(basename ${image_path})
 
-# Set these as envs before running
+# Set these as envs before running, or put them in a .env file next to this
+# script (KEY=value lines, `export` optional):
 # export PKR_VAR_proxmox_hostname=""
 # export PKR_VAR_proxmox_username=""
 # export PKR_VAR_proxmox_token=""
 
-if [[ -z "$PKR_VAR_proxmox_hostname" ]]; then
+# set -a exports every variable the file assigns, so plain KEY=value lines
+# (such as a 1Password environment mount writes) reach packer too.
+env_file="$(dirname "$0")/.env"
+if [[ -f "$env_file" ]]; then
+  set -a
+  source "$env_file"
+  set +a
+fi
+
+if [[ -z "${PKR_VAR_proxmox_hostname:-}" ]]; then
   echo "PKR_VAR_proxmox_hostname isn't set"
   exit 1
 fi
 
-if [[ -z "$PKR_VAR_proxmox_username" ]]; then
+if [[ -z "${PKR_VAR_proxmox_username:-}" ]]; then
   echo "PKR_VAR_proxmox_username isn't set"
   exit 1
 fi
 
-if [[ -z "$PKR_VAR_proxmox_token" ]]; then
+if [[ -z "${PKR_VAR_proxmox_token:-}" ]]; then
   echo "PKR_VAR_proxmox_token isn't set"
   exit 1
 fi
