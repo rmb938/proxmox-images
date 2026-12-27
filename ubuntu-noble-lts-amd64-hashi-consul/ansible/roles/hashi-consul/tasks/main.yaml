@@ -1,0 +1,101 @@
+---
+# Consul servers, ported from ansible_hashicorp-consul. Built on the application image,
+# which installs the pinned Consul + consul-template, the OpenBao proxy and the
+# consul-template-consul unit; this role swaps in the server config.
+
+# Start Cloud Init Scripts
+# custom-per-boot: 00 mounts the data disk, 10 points the OpenBao proxy at this node's
+# OpenBao. The application image's per-boot 98/99 run them, then start consul-template.
+- name: Cloud Init Custom Per Boot Scripts
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/var/lib/cloud/scripts/custom-per-boot/{{ item | basename }}"
+    mode: "0755"
+    owner: root
+    group: root
+  with_fileglob:
+    - ../files/var/lib/cloud/scripts/custom-per-boot/*.sh
+# End Cloud Init Scripts
+
+# Start Consul data
+# Mount point for the data disk (custom-per-boot/00_format_mount.sh).
+- name: Create Consul data dir
+  ansible.builtin.file:
+    path: /opt/consul/data
+    state: directory
+    mode: "0700"
+    owner: consul
+    group: consul
+# End Consul data
+
+# Start Certificates
+# The :8501 HTTPS API cert. internal_rpc/grpc certs come from OpenBao (consul-template).
+- name: Consul Step Certs SystemD
+  ansible.builtin.template:
+    src: etc/systemd/system/consul-step-certs.service
+    dest: /etc/systemd/system/consul-step-certs.service
+    mode: "0644"
+
+# A second drop-in: the application role's override.conf stays as it is.
+- name: Consul systemd step certs drop-in
+  ansible.builtin.template:
+    src: etc/systemd/system/consul.service.d/50_step-certs.conf
+    dest: /etc/systemd/system/consul.service.d/50_step-certs.conf
+    mode: "0644"
+
+- name: Reload systemd
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+
+- name: Cron to renew consul certificates
+  ansible.builtin.cron:
+    name: "renew consul certificates"
+    special_time: "hourly"
+    # Rekey needs to happen against the CA, RA's don't support rekey
+    # https://smallstep.com/docs/step-ca/registration-authority-ra-mode/#stepcas-limitations
+    job: >-
+      step ca rekey /opt/consul/tls/https.crt
+      /opt/consul/tls/https.key
+      --kty EC --crv P-384
+      --ca-url {{ step_ca_url }}
+      --root /usr/local/share/ca-certificates/smallstep-homelab-prod.crt
+      --force --expires-in 720h --exec "systemctl try-reload-or-restart consul"
+    state: present
+# End Certificates
+
+# Start Consul Template for Consul
+# Same file names as the application role's, so these replace its client config.
+- name: Configure Consul Template for Consul
+  ansible.builtin.template:
+    src: etc/consul-template/consul/00_consul.hcl
+    dest: /etc/consul-template/consul/00_consul.hcl
+    mode: "0644"
+    owner: consul
+    group: consul
+
+- name: Place Consul Template for Consul Templates Files
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/etc/consul-template/templates/consul/{{ item | basename }}"
+    mode: "0644"
+    owner: consul
+    group: consul
+  with_fileglob:
+    - ../files/etc/consul-template/templates/consul/*.ctmpl
+
+- name: Place Consul Template for Consul Templates Templates
+  ansible.builtin.template:
+    src: "{{ item }}"
+    dest: "/etc/consul-template/templates/consul/{{ item | basename }}"
+    mode: "0644"
+    owner: consul
+    group: consul
+  with_fileglob:
+    - ../templates/etc/consul-template/templates/consul/*.ctmpl
+
+# The application role's client-only template; nothing renders it here.
+- name: Remove the client Connect CA template
+  ansible.builtin.file:
+    path: /etc/consul-template/templates/consul/connect_ca.crt.ctmpl
+    state: absent
+# End Consul Template for Consul

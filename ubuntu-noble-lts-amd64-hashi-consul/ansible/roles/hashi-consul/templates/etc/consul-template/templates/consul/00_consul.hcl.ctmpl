@@ -1,0 +1,141 @@
+# {{ ansible_managed }}
+# Consul Template Managed - Consul
+# The boot ID makes this re-render (and so start Consul) on every boot: nothing else
+# in it changes between boots.
+{% raw %}
+# Boot ID - {{ file "/proc/sys/kernel/random/boot_id" }}
+{% endraw %}
+
+# Not setting node name, consul will figure it out on it's own
+#node_name = "n/a"
+
+datacenter         = "hl-us-homelab1"
+primary_datacenter = "hl-us-homelab1"
+
+data_dir = "/opt/consul/data"
+{% raw %}
+{{ with secret "secret/consul/encrypt_key" }}
+encrypt = "{{ .Data.key }}"
+{{ end }}
+{% endraw %}
+
+server = true
+
+retry_join = [
+  "hashi-consul-1.us-homelab1.hl.rmb938.me",
+  "hashi-consul-2.us-homelab1.hl.rmb938.me",
+  "hashi-consul-3.us-homelab1.hl.rmb938.me"
+]
+bootstrap_expect = 3
+
+ui_config {
+  enabled = true
+}
+
+bind_addr = "{% raw %}{{ `{{ GetPrivateIP }}` }}{% endraw %}"
+serf_lan  = "{% raw %}{{ `{{ GetPrivateIP }}` }}{% endraw %}"
+
+# Hard coding this, no easy way to figure this out at deploy time
+serf_lan_allowed_cidrs = ["192.168.23.0/24"]
+
+advertise_addr = "{% raw %}{{ `{{ GetPrivateIP }}` }}{% endraw %}"
+
+addresses {
+  https    = "0.0.0.0"
+  grpc_tls = "{% raw %}{{ `{{ GetPrivateIP }}` }}{% endraw %}"
+}
+
+ports {
+  http     = -1
+  https    = 8501
+  serf_wan = -1
+}
+
+peering {
+  enabled = true
+}
+
+connect {
+  enabled     = true
+  ca_provider = "vault"
+  ca_config {
+    # The local OpenBao proxy (BAO_ADDR = this node's OpenBao, custom-per-boot/10_openbao_addr.sh).
+    address = "http://127.0.0.1:8100"
+    token   = "dummy" # the OpenBao proxy replaces this with its auto-auth token
+
+    root_pki_path         = "pki_consul_connect_root"
+    intermediate_pki_path = "pki_consul_connect_intermediate"
+    leaf_cert_ttl         = "72h"
+    rotation_period       = "2160h"
+    intermediate_cert_ttl = "8760h"
+    private_key_type      = "ec"
+    private_key_bits      = 384
+  }
+}
+
+auto_encrypt {
+  allow_tls = true
+  // tls = true # client only
+}
+
+tls {
+  https {
+    // verify_outgoing = true
+
+    # step-ca cert (consul-step-certs.service + the hourly rekey cron)
+    cert_file = "/opt/consul/tls/https.crt"
+    key_file  = "/opt/consul/tls/https.key"
+  }
+
+  grpc {
+    verify_incoming = true
+
+    # grpc certs will come from connect CA
+    use_auto_cert = true
+
+    ca_file   = "/opt/consul/tls/grpc_ca.crt"
+    cert_file = "/opt/consul/tls/grpc.crt"
+    key_file  = "/opt/consul/tls/grpc.key"
+  }
+
+  internal_rpc {
+    verify_incoming        = true
+    verify_outgoing        = true
+    verify_server_hostname = true
+
+    ca_file   = "/opt/consul/tls/internal_rpc_ca.crt"
+    cert_file = "/opt/consul/tls/internal_rpc.crt"
+    key_file  = "/opt/consul/tls/internal_rpc.key"
+  }
+}
+
+acl {
+  enabled                  = true
+  down_policy              = "extend-cache"
+  default_policy           = "deny"
+  enable_key_list_policy   = true
+  enable_token_persistence = true
+
+  tokens {
+    {% raw %}
+    {{ with secret "secret/consul/management_token" }}
+    initial_management = "{{ .Data.key }}"
+
+    agent = "{{ .Data.key }}"
+    dns   = "{{ .Data.key }}"
+
+    config_file_service_registration = "{{ .Data.key }}"
+    {{ end }}
+    {% endraw %}
+  }
+}
+
+node_meta {
+  # Must match CONSUL_ROLE env var
+  consul_role = "{% raw %}{{ mustEnv "CONSUL_ROLE" }}{% endraw %}"
+}
+
+telemetry {
+  prometheus_retention_time = "60s"
+  disable_hostname = true
+}

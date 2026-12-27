@@ -1,0 +1,24 @@
+# {{ ansible_managed }}
+
+[Unit]
+Description="Generate Step CA certificates for consul"
+
+Requires=network-online.target
+
+After=network-online.target
+ConditionFileNotEmpty=!/opt/consul/tls/https.crt
+# Keep retrying until step-ca is reachable (no startup order).
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+
+# HOSTNAME is set by the per-boot 00_hostname_env.sh; started via consul.service, which
+# consul-template-consul starts once its config is rendered.
+ExecStart=/usr/bin/step ca certificate ${HOSTNAME} /opt/consul/tls/https.crt /opt/consul/tls/https.key --kty EC --crv P-384 --ca-url {{ step_ra_acme_url }} --root /usr/local/share/ca-certificates/smallstep-homelab-prod.crt
+ExecStart=/usr/bin/chown consul:consul /opt/consul/tls/https.crt /opt/consul/tls/https.key
+KillMode=process
+KillSignal=SIGINT
+Restart=on-failure
+RestartSec=30

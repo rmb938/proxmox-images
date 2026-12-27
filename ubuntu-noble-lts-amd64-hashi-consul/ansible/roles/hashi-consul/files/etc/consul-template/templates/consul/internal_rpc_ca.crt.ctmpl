@@ -1,0 +1,3 @@
+{{ with secret "pki_consul_rpc_root/cert/ca" }}
+{{ .Data.certificate }}
+{{ end }}
