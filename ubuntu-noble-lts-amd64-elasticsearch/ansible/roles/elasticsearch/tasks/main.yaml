@@ -1,4 +1,23 @@
 ---
+# Fixed IDs: the data disk outlives the VM, and a dynamic system ID moves when the base
+# image's users change (see the openbao image). 902 is below the dynamic range in use. The
+# package's preinst only runs adduser when the group/user don't exist; same flags as it uses.
+- name: Create the elasticsearch group
+  ansible.builtin.group:
+    name: elasticsearch
+    gid: 902
+    system: true
+
+- name: Create the elasticsearch user
+  ansible.builtin.user:
+    name: elasticsearch
+    uid: 902
+    group: elasticsearch
+    system: true
+    home: /nonexistent
+    create_home: false
+    shell: /bin/false
+
 # Start Elasticsearch package
 # Key fingerprint 4609 5ACC 8548 582C 1A26 99A9 D27D 666C D88E 42B4, as in Elastic's
 # "Install Elasticsearch with a Debian package" docs. Re-check both if the hash changes.
