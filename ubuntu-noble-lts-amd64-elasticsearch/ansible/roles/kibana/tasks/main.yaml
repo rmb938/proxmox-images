@@ -1,4 +1,22 @@
 ---
+# Fixed IDs, like elasticsearch's: /var/lib/kibana is on the data disk. The package's
+# postinst only runs adduser when the group/user don't exist; same flags as it uses.
+- name: Create the kibana group
+  ansible.builtin.group:
+    name: kibana
+    gid: 903
+    system: true
+
+- name: Create the kibana user
+  ansible.builtin.user:
+    name: kibana
+    uid: 903
+    group: kibana
+    system: true
+    home: /nonexistent
+    create_home: false
+    shell: /bin/false
+
 # Start Kibana package
 # From the Elastic 9.x apt repo the elasticsearch role adds, same version as Elasticsearch.
 - name: Install Kibana
