@@ -1,4 +1,23 @@
 ---
+# Fixed IDs: the raft data on the data disk outlives the VM, and a dynamic system ID moves
+# when the base image's users change (999:987 → 997:986 once, leaving the data owned by
+# node-exporter:sugroup on the rebuilt node). 900 is below the dynamic range in use. The
+# package's preinst only runs useradd when the user doesn't exist; same flags as it uses.
+- name: Create the openbao group
+  ansible.builtin.group:
+    name: openbao
+    gid: 900
+    system: true
+
+- name: Create the openbao user
+  ansible.builtin.user:
+    name: openbao
+    uid: 900
+    group: openbao
+    system: true
+    shell: /bin/false
+    create_home: false
+
 # Start OpenBao package
 # Hash from the release's checksums.txt, whose GPG signature was checked against the
 # OpenBao key (fingerprint 66D1 5FDD 8728 7219 C8E1 5478 D200 CD70 2853 E6D0, as on
