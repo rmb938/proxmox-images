@@ -38,6 +38,12 @@ listener "unix" {
   address     = "/run/openbao/openbao.sock"
   socket_mode = "0600"
   socket_user = "openbao"
+
+  # Break-glass root generation (/usr/local/sbin/openbao-root-shell): with no token, only
+  # the legacy unauthenticated sys/generate-root/* endpoints work (the CLI >= 2.6 needs a
+  # token), and they are off by default. On here only: the socket is root/openbao only,
+  # and root on the node already holds the seal key. The tcp listener keeps the default.
+  disable_unauthed_generate_root_endpoints = false
 }
 
 listener "tcp" {

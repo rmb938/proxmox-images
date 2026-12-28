@@ -88,3 +88,42 @@ becomes active.**
 
 A node rebuilt in the middle of a rotation: `./seal-key.sh push --restart <node>` gives it
 both keys.
+
+## Lost root token
+
+There is no standing root token. When one is needed (no other login can do the job), generate
+one from the recovery shares (1Password item `OpenBao recovery shares`, 3 of 5) on any unsealed
+node, preferably a standby:
+
+```sh
+ssh -t ubuntu@openbao-N.us-homelab1.hl.rmb938.me
+sudo -i
+openbao-root-shell
+```
+
+`/usr/local/sbin/openbao-root-shell` takes no arguments. It:
+
+1. checks `sys/generate-root/attempt` on the unix socket; if an attempt is already running
+   (its OTP is lost), offers to cancel it;
+2. starts an attempt and asks for the shares at a hidden prompt (`read -rs`), one at a time;
+   a wrong share can be retried, an empty line cancels the attempt;
+3. decodes the generated root token, creates an **orphan root token with a 1-hour TTL and
+   max TTL** from it, and revokes the generated (non-expiring) one at once;
+4. opens a root `bash` with `BAO_ADDR` (unix socket) and `BAO_TOKEN` set and no shell history;
+   the CIS `TMOUT` still applies.
+
+Exiting the shell revokes the token. If the session dies first (SSH drop, VM crash), the token
+expires within the hour by itself. No share or token is ever on a command line, in a file or
+printed.
+
+It uses the legacy unauthenticated `sys/generate-root/*` endpoints, because `bao operator
+generate-root` (OpenBao ≥ 2.6) calls the authenticated `sys/generate-root-token`, which needs
+a token. They are on only on the unix listener (`disable_unauthed_generate_root_endpoints =
+false`, 0600 socket); the tcp listener keeps the default (off). Check, on the node:
+
+```sh
+curl -s -o /dev/null -w '%{http_code}\n' --unix-socket /run/openbao/openbao.sock \
+  http://localhost/v1/sys/generate-root/attempt                       # 200
+curl -s -o /dev/null -w '%{http_code}\n' \
+  "https://$(hostname -f):8200/v1/sys/generate-root/attempt"  # 405
+```
