@@ -108,8 +108,12 @@ openbao-root-shell
 2. starts an attempt and asks for the shares at a hidden prompt (`read -rs`), one at a time;
    a wrong share can be retried, an empty line cancels the attempt;
 3. decodes the generated root token, creates an **orphan root token with a 1-hour TTL and
-   max TTL** from it, and revokes the generated (non-expiring) one at once;
-4. opens a root `bash` with `BAO_ADDR` (unix socket) and `BAO_TOKEN` set and no shell history;
+   max TTL** from it, and revokes the generated (non-expiring) one at once. SIGHUP, SIGINT
+   and SIGTERM are ignored from the first share until this swap is done, so an SSH drop or
+   Ctrl-C can't leave the non-expiring token behind;
+4. lists any **leftover root tokens** (root policy, no expiry: from a VM or script crash
+   during the swap, or a manual `generate-root`) by accessor and offers to revoke each;
+5. opens a root `bash` with `BAO_ADDR` (unix socket) and `BAO_TOKEN` set and no shell history;
    the CIS `TMOUT` still applies.
 
 Exiting the shell revokes the token. If the session dies first (SSH drop, VM crash), the token

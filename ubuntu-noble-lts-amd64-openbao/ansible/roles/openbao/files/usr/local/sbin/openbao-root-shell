@@ -84,6 +84,15 @@ trap 'cancel_attempt; echo "Attempt cancelled." >&2' EXIT
 
 echo "Root generation started: ${required} recovery shares needed (1Password: \"OpenBao recovery shares\")."
 echo "Enter each share at the prompt (input is hidden). An empty line cancels."
+
+# The last share creates a root token that never expires, until it is swapped below. So an
+# SSH drop (SIGHUP) or Ctrl-C can't stop the script between those two: the signals are
+# ignored from here until the swap is done, and nothing is written to the terminal in
+# between (a write to a hung-up terminal fails, and set -e would exit). A drop while waiting
+# for a share ends the read (EOF), which cancels the attempt. Only a crash of the VM or of
+# this script can leave the token behind, and nobody holds its value then; the next run
+# offers to revoke it (see "Leftover root tokens" below).
+trap '' HUP INT TERM
 response=""
 while :; do
   read -rs -p "share: " share
@@ -103,10 +112,10 @@ while :; do
     jq -r '"Still at \(.progress) of \(.required). Try that share again."' <<<"${status}"
     continue
   fi
-  jq -r '"progress \(.progress) of \(.required)"' <<<"${response}"
   if jq -e '.complete' <<<"${response}" >/dev/null; then
     break
   fi
+  jq -r '"progress \(.progress) of \(.required)"' <<<"${response}"
 done
 trap - EXIT
 
@@ -127,8 +136,8 @@ if ! token=$(BAO_TOKEN="${generated}" bao token create -orphan -policy=root \
   exit 1
 fi
 if ! BAO_TOKEN="${generated}" bao token revoke -self >/dev/null; then
-  echo "openbao-root-shell: could not revoke the generated root token. Revoke it by accessor" >&2
-  echo "(bao list auth/token/accessors, bao token revoke -accessor <a>) in the shell below." >&2
+  echo "openbao-root-shell: could not revoke the generated root token; it is offered as a" >&2
+  echo "leftover below." >&2
 fi
 unset generated
 
@@ -141,7 +150,24 @@ revoke() {
 }
 trap revoke EXIT
 trap 'exit 129' HUP
+trap 'exit 130' INT
 trap 'exit 143' TERM
+
+echo "Root token generated (all ${required} shares accepted)."
+
+# Leftover root tokens: a root-policy token with no expiry is one a crashed run (or a
+# manual generate-root) left behind; normal runs leave none. Offer to revoke each.
+own=$(BAO_TOKEN="${token}" bao token lookup -format=json | jq -r .data.accessor)
+for accessor in $(BAO_TOKEN="${token}" bao list -format=json auth/token/accessors | jq -r '.[]'); do
+  [[ "${accessor}" == "${own}" ]] && continue
+  info=$(BAO_TOKEN="${token}" bao token lookup -format=json -accessor "${accessor}" 2>/dev/null) || continue
+  if jq -e '(.data.policies | index("root")) and .data.expire_time == null' <<<"${info}" >/dev/null; then
+    jq -r '"Leftover root token: accessor \(.data.accessor), created \(.data.creation_time | todate), display name \(.data.display_name)."' <<<"${info}"
+    if yes_no "Revoke it?"; then
+      BAO_TOKEN="${token}" bao token revoke -accessor "${accessor}" >/dev/null && echo "Revoked."
+    fi
+  fi
+done
 
 BAO_TOKEN="${token}" bao token lookup -format=json |
   jq -r '"Root token: policies \(.data.policies | join(",")), ttl \(.data.ttl)s, orphan \(.data.orphan)."'
