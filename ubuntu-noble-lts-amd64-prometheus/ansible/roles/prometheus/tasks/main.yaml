@@ -83,16 +83,20 @@
     - /tmp/prometheus-3.2.1.linux-amd64
 
 # Used to come from Ubuntu's prometheus-node-exporter deb, which the bootstrap
-# role no longer installs.
+# role no longer installs. Fixed IDs: /var/lib/prometheus is on the data disk,
+# which outlives the VM, and a dynamic system ID moves when the base image's
+# users change (see the openbao image).
 - name: Create prometheus group
   ansible.builtin.group:
     name: prometheus
+    gid: 908
     state: present
     system: true
 
 - name: Create prometheus user
   ansible.builtin.user:
     name: prometheus
+    uid: 908
     group: prometheus
     home: /var/lib/prometheus
     create_home: false
