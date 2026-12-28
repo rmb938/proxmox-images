@@ -1,0 +1,16 @@
+## {{ ansible_managed }}
+
+# fluent-bit's built-in HTTP server (bootstrap role, :2020) on hosts without
+# a Consul agent; hosts with one are found through Consul like node_exporter.
+scrape_configs:
+  - job_name: static_fluent_bit
+    metrics_path: /api/v2/metrics/prometheus
+    static_configs:
+      # OpenBao
+      - targets: ["openbao-1.us-homelab1.hl.rmb938.me:2020"]
+      - targets: ["openbao-2.us-homelab1.hl.rmb938.me:2020"]
+      - targets: ["openbao-3.us-homelab1.hl.rmb938.me:2020"]
+      # Elastic
+      - targets: ["elasticsearch.us-homelab1.hl.rmb938.me:2020"]
+      # Step CA
+      - targets: ["step-ca.us-homelab1.hl.rmb938.me:2020"]
