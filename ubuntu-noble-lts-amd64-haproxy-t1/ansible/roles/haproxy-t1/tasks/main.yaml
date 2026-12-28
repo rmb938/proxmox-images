@@ -1,4 +1,18 @@
 ---
+# Start Cloud Init Scripts
+# custom-per-boot: 10 points the OpenBao proxy at this node's OpenBao. The application
+# image's per-boot 98/99 run it, then start consul-template.
+- name: Cloud Init Custom Per Boot Scripts
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/var/lib/cloud/scripts/custom-per-boot/{{ item | basename }}"
+    mode: "0755"
+    owner: root
+    group: root
+  with_fileglob:
+    - ../files/var/lib/cloud/scripts/custom-per-boot/*.sh
+# End Cloud Init Scripts
+
 # Start HAProxy
 - name: Add HAProxy PPA
   ansible.builtin.apt_repository:
