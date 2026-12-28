@@ -5,14 +5,8 @@
 # Boot ID - {{ file "/proc/sys/kernel/random/boot_id" }}
 {% endraw %}
 
-vrrp_script chk_sshd {
-    script "/usr/bin/pkill -0 sshd"  # pkill -0 is cheaper than pidof
-    interval 5                       # check every 5 seconds
-    weight -4                        # remove 4 points of prio if missing
-    fall 2                           # check twice before setting down
-    rise 1                           # check once before setting up
-}
-
+# No sshd check: ssh is socket-activated, so sshd only runs during a login and
+# such a check would move the VIP to whichever node someone is logged into.
 vrrp_script chk_lb {
     script "/usr/bin/pkill -0 haproxy"  # pkill -0 is cheaper than pidof
     interval 1                          # check every second
@@ -45,7 +39,6 @@ vrrp_instance vrrp_1 {
         {{ ansible_default_ipv4.interface }} weight -2  # Change network interface name
     }
     track_script {
-        chk_sshd
         chk_lb
     }
 }
