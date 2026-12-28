@@ -113,6 +113,15 @@
     owner: root
     group: root
     mode: "0755"
+
+# Break-glass root shell from the recovery shares (README "Lost root token").
+- name: OpenBao root shell script
+  ansible.builtin.copy:
+    src: usr/local/sbin/openbao-root-shell
+    dest: /usr/local/sbin/openbao-root-shell
+    owner: root
+    group: root
+    mode: "0700"
 # End config
 
 # Start plugins
