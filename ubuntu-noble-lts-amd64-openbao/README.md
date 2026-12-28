@@ -123,11 +123,14 @@ printed.
 It uses the legacy unauthenticated `sys/generate-root/*` endpoints, because `bao operator
 generate-root` (OpenBao ≥ 2.6) calls the authenticated `sys/generate-root-token`, which needs
 a token. They are on only on the unix listener (`disable_unauthed_generate_root_endpoints =
-false`, 0600 socket); the tcp listener keeps the default (off). Check, on the node:
+false`, 0600 socket); the tcp listener keeps the default (off). Check, on the node (the FQDN
+is `127.0.1.1` in `/etc/hosts`, but the tcp listener is on eth0 only, hence `--resolve`; a
+`000` means curl got no HTTP answer at all):
 
 ```sh
 curl -s -o /dev/null -w '%{http_code}\n' --unix-socket /run/openbao/openbao.sock \
   http://localhost/v1/sys/generate-root/attempt                       # 200
-curl -s -o /dev/null -w '%{http_code}\n' \
-  "https://$(hostname -f):8200/v1/sys/generate-root/attempt"  # 405
+ip=$(ip -4 -br addr show eth0 | awk '{print $3}' | cut -d/ -f1)
+curl -s -o /dev/null -w '%{http_code}\n' --resolve "$(hostname -f):8200:${ip}" \
+  "https://$(hostname -f):8200/v1/sys/generate-root/attempt"          # 405
 ```
