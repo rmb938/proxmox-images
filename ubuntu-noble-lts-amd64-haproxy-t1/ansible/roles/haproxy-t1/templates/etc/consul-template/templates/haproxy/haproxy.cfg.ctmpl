@@ -48,8 +48,11 @@ defaults
 # https://www.haproxy.com/blog/exploring-the-haproxy-stats-page
 frontend stats
         bind   :8404
-        # Only reachable on the node address, never on the VIP
-        {% raw %}tcp-request connection reject if { dst {{ mustEnv "VIP_ADDRESS" | sprig_splitList "/" | sprig_first }} }{% endraw %}
+        # Only reachable on the node address, never on the VIP.
+        # raw/endraw on their own lines: trim_blocks eats the newline after endraw.
+        {% raw %}
+        tcp-request connection reject if { dst {{ mustEnv "VIP_ADDRESS" | sprig_splitList "/" | sprig_first }} }
+        {% endraw %}
         mode   http
         option httplog
         stats  enable
@@ -59,8 +62,10 @@ frontend stats
 # https://www.haproxy.com/documentation/haproxy-configuration-tutorials/alerts-and-monitoring/prometheus/
 frontend prometheus
         bind :8405
-        # Only reachable on the node address, never on the VIP
-        {% raw %}tcp-request connection reject if { dst {{ mustEnv "VIP_ADDRESS" | sprig_splitList "/" | sprig_first }} }{% endraw %}
+        # Only reachable on the node address, never on the VIP.
+        {% raw %}
+        tcp-request connection reject if { dst {{ mustEnv "VIP_ADDRESS" | sprig_splitList "/" | sprig_first }} }
+        {% endraw %}
         mode http
         http-request use-service prometheus-exporter if { path /metrics }
         no log
