@@ -7,12 +7,21 @@ scrape_configs:
         datacenter: hl-us-homelab1
         filter: 'ServiceMeta.prometheus_scrape == "true"'
     relabel_configs:
+      # use the service's metrics path when it sets one (e.g. fluent-bit's
+      # /api/v2/metrics/prometheus); (.+) keeps the /metrics default otherwise
+      - source_labels:
+          - __meta_consul_service_metadata_prometheus_metrics_path
+        regex: (.+)
+        target_label: __metrics_path__
       # copy consul service metadata onto labels
       - action: labelmap
         regex: __meta_(consul_service_metadata_.+)
       # remove prom scrape label
       - action: labeldrop
         regex: consul_service_metadata_prometheus_scrape
+      # remove metrics path label (already applied above)
+      - action: labeldrop
+        regex: consul_service_metadata_prometheus_metrics_path
       # set consul dc
       - source_labels:
           - __meta_consul_dc
