@@ -34,6 +34,20 @@ scrape_configs:
       - source_labels:
           - __meta_consul_node
         target_label: consul_node
+      # instance = <node FQDN>:<service port> instead of the default
+      # <ip>:<port>, the same form as the static_* jobs. Node names are the
+      # VMs' short hostnames, and the dc is <provider>-<region>
+      # (hl-us-homelab1), so the FQDN is <node>.<region>.<provider>.rmb938.me
+      # (prometheus.us-homelab1.hl.rmb938.me). The scrape still goes to
+      # __address__.
+      - source_labels:
+          - __meta_consul_node
+          - __meta_consul_dc
+          - __meta_consul_service_port
+        separator: ";"
+        regex: ([^;]+);([^-;]+)-([^;]+);(.+)
+        target_label: instance
+        replacement: ${1}.${3}.${2}.rmb938.me:${4}
       # Replace job with consul service name
       - source_labels:
           - __meta_consul_service
