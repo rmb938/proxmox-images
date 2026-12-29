@@ -1,0 +1,26 @@
+{
+  "index_patterns": [
+    "logs-fluentbit.commands-*"
+  ],
+  "priority": 200,
+  "composed_of": [
+    "logs@mappings",
+    "logs@settings",
+    "logs@custom",
+    "ecs@mappings"
+  ],
+  "template": {
+    "settings": {
+      "index": {
+        "lifecycle": {
+          "name": "logs-homelab-commands"
+        }
+      }
+    }
+  },
+  "data_stream": {},
+  "allow_auto_create": true,
+  "_meta": {
+    "description": "Built-in logs template with a 90 day retention, for shell commands"
+  }
+}

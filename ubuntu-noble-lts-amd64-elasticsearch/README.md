@@ -61,10 +61,13 @@ is up; it fails and retries every 30 s until Elasticsearch answers. Every step i
    - Component template `logs@custom`: the hook in Elasticsearch's built-in `logs` index
      template (`logs-*-*`) for our settings: ILM policy `logs-homelab` (the built-in `logs`
      policy never deletes), 0 replicas (one node), 2000 fields.
-   - Role `fluent-bit` (`auto_configure` + `create_doc` on `logs-fluentbit-us_homelab1.hl`).
+   - ILM policy `logs-homelab-commands` and index template `logs-fluentbit-commands`
+     (`logs-fluentbit.commands-*`, see [Commands data stream](#commands-data-stream)).
+   - Role `fluent-bit` (`auto_configure` + `create_doc` on `logs-fluentbit-us_homelab1.hl` and
+     `logs-fluentbit.commands-us_homelab1.hl`).
      The writer credential is public on purpose: logging must not depend on OpenBao, and the
-     role can only add docs to the homelab's own stream. Another site would get its own user
-     and role for its own stream.
+     role can only add docs to the homelab's own streams. Another site would get its own user
+     and role for its own streams.
 3. Deletes the native `fluent-bit` user that older images created (404 = already gone).
 
 The user `fluent-bit` (password `fluent-bit`, role `fluent-bit`) is in the **file realm**
@@ -115,6 +118,18 @@ rejected), `@timestamp` set at ingest if missing, and the **failure store**: doc
 fail (e.g. an object-vs-value mapping clash) go to `<stream>::failures`
 instead of being dropped. Kibana's Data Set Quality page shows both (degraded and failed docs).
 `action.auto_create_index` allows `logs-*-*`, so the first write creates the stream.
+
+### Commands data stream
+
+`logs-fluentbit.commands-us_homelab1.hl` is for the commands users run on the hosts, arguments
+included. Arguments can hold secrets that redaction misses, so it's apart from the main stream:
+
+- **Retention:** rollover at 7 days (or 50 GB), delete 90 days after that, so a doc is kept 90 to
+  97 days.
+- **Read access:** give a role this stream by name only when it needs it. `logs-fluentbit-*`
+  doesn't match it (`.` after `fluentbit`), but `logs-*` does.
+
+Everything else comes from the same component templates as the main stream, `logs@custom` included.
 
 ## Config
 

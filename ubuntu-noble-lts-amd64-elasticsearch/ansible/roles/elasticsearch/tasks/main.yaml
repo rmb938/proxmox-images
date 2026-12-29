@@ -122,8 +122,9 @@
 # End config
 
 # Start setup
-# Run on every boot by elasticsearch-setup.service: elastic password file, ILM policy,
-# logs@custom component template, fluent-bit role (and deletes the old native fluent-bit user).
+# Run on every boot by elasticsearch-setup.service: elastic password file, ILM policies,
+# logs@custom component template, commands index template, fluent-bit role (and deletes the
+# old native fluent-bit user).
 - name: Elasticsearch setup script
   ansible.builtin.copy:
     src: usr/local/sbin/elasticsearch-setup

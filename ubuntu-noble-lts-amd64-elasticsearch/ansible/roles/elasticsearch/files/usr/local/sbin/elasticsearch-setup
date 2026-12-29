@@ -70,6 +70,10 @@ put() {
 # its hook for our own settings (retention, single node).
 put /_ilm/policy/logs-homelab ilm-logs-homelab.json
 put /_component_template/logs@custom component-template-logs-custom.json
+# Shell commands go to their own stream, kept 90 days: same components as the built-in `logs`
+# template, higher priority. Before the role, so fluent-bit can't create the stream without it.
+put /_ilm/policy/logs-homelab-commands ilm-logs-homelab-commands.json
+put /_index_template/logs-fluentbit-commands index-template-logs-fluentbit-commands.json
 put /_security/role/fluent-bit role-fluent-bit.json
 
 # The fluent-bit user is in the file realm now (set at image build, see the role). Remove
