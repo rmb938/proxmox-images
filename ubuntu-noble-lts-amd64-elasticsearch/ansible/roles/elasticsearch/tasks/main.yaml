@@ -101,20 +101,13 @@
 # native user change its own password whatever its role, and this password is public, so
 # anyone could lock every host out of logging. File realm passwords can't be changed
 # through the API. The role stays a native role (PUT by elasticsearch-setup); useradd warns
-# that it isn't in roles.yml, which is expected. useradd fails if the user exists.
-- name: Check for the fluent-bit file realm user
-  ansible.builtin.command: grep -q '^fluent-bit:' /etc/elasticsearch/users
-  register: elasticsearch_fluent_bit_user
-  changed_when: false
-  failed_when: elasticsearch_fluent_bit_user.rc not in [0, 1]
-
+# that it isn't in roles.yml, which is expected.
 - name: Add the fluent-bit file realm user
   ansible.builtin.command: >-
     /usr/share/elasticsearch/bin/elasticsearch-users useradd fluent-bit
     -p fluent-bit -r fluent-bit
   environment:
     ES_PATH_CONF: /etc/elasticsearch
-  when: elasticsearch_fluent_bit_user.rc != 0
   changed_when: true
 
 - name: File realm files
