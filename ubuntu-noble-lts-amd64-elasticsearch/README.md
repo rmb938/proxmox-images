@@ -61,10 +61,37 @@ is up; it fails and retries every 30 s until Elasticsearch answers. Every step i
    - Component template `logs@custom`: the hook in Elasticsearch's built-in `logs` index
      template (`logs-*-*`) for our settings: ILM policy `logs-homelab` (the built-in `logs`
      policy never deletes), 0 replicas (one node), 2000 fields.
-   - Role `fluent-bit` (`auto_configure` + `create_doc` on `logs-fluentbit-us_homelab1.hl`)
-     and user `fluent-bit`, password `fluent-bit`. The writer credential is public on purpose:
-     logging must not depend on OpenBao, and the role can only add docs to the homelab's own
-     stream. Another site would get its own user and role for its own stream.
+   - Role `fluent-bit` (`auto_configure` + `create_doc` on `logs-fluentbit-us_homelab1.hl`).
+     The writer credential is public on purpose: logging must not depend on OpenBao, and the
+     role can only add docs to the homelab's own stream. Another site would get its own user
+     and role for its own stream.
+3. Deletes the native `fluent-bit` user that older images created (404 = already gone).
+
+The user `fluent-bit` (password `fluent-bit`, role `fluent-bit`) is in the **file realm**
+(`/etc/elasticsearch/users` + `users_roles`, written at image build by `elasticsearch-users`),
+not the native one: Elasticsearch lets any native user change its own password whatever its
+role, so with a public password anyone who reaches 9200 could lock every host out of logging.
+The API can't change a file realm password. Check after a rebuild (as root, `sudo -i`):
+
+```sh
+es="https://$(hostname -f):9200"
+fb=(-s -u fluent-bit:fluent-bit --cacert /usr/local/share/ca-certificates/smallstep-homelab-prod.crt)
+# Writes work: 201
+curl "${fb[@]}" -o /dev/null -w '%{http_code}\n' -H 'Content-Type: application/json' \
+  -X POST "${es}/logs-fluentbit-us_homelab1.hl/_doc" \
+  -d "{\"@timestamp\":\"$(date -u +%FT%TZ)\",\"message\":\"file realm test\"}"
+# Reads: 403
+curl "${fb[@]}" -o /dev/null -w '%{http_code}\n' "${es}/logs-fluentbit-us_homelab1.hl/_search"
+# Own password change: refused (403)
+curl "${fb[@]}" -o /dev/null -w '%{http_code}\n' -H 'Content-Type: application/json' \
+  -X POST "${es}/_security/user/fluent-bit/_password" -d '{"password":"changed-test"}'
+# Realm: "authentication_realm":{"name":"default_file","type":"file"}
+curl "${fb[@]}" "${es}/_security/_authenticate"
+# No native user left: 404 (as elastic, password through a pipe, not argv; needs root)
+curl -s -o /dev/null -w '%{http_code}\n' --cacert /usr/local/share/ca-certificates/smallstep-homelab-prod.crt \
+  --config <(printf 'user = "elastic:%s"\n' "$(</etc/elasticsearch/elastic_password)") \
+  "${es}/_security/user/fluent-bit"
+```
 
 Use the `elastic` password from the file on the node; don't copy it elsewhere.
 

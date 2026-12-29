@@ -2,7 +2,7 @@
 # Not enabled: started with elasticsearch.service by the per-boot 99_elasticsearch.sh.
 
 [Unit]
-Description=Elasticsearch setup (elastic password, ILM, index template, fluent-bit user)
+Description=Elasticsearch setup (elastic password, ILM, index template, fluent-bit role)
 After=elasticsearch.service
 # Keep retrying until Elasticsearch answers (no startup order).
 StartLimitIntervalSec=0
