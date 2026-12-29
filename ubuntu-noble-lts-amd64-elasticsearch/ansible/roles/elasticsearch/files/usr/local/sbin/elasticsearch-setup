@@ -71,6 +71,18 @@ put() {
 put /_ilm/policy/logs-homelab ilm-logs-homelab.json
 put /_component_template/logs@custom component-template-logs-custom.json
 put /_security/role/fluent-bit role-fluent-bit.json
-put /_security/user/fluent-bit user-fluent-bit.json
+
+# The fluent-bit user is in the file realm now (set at image build, see the role). Remove
+# the native user older images created: a native user can change its own password. The
+# file realm comes first, so it already wins while both exist. 404 = already gone.
+echo "DELETE /_security/user/fluent-bit (native)"
+code=$(es --output /dev/null --write-out '%{http_code}' --request DELETE "${url}/_security/user/fluent-bit")
+case "${code}" in
+  200 | 404) ;;
+  *)
+    echo "Deleting the native fluent-bit user failed (HTTP ${code})" >&2
+    exit 1
+    ;;
+esac
 
 echo "Elasticsearch setup done"
