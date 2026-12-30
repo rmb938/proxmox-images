@@ -3,7 +3,7 @@
     {
       "names": [
         "logs-fluentbit-us_homelab1.hl",
-        "logs-fluentbit.commands-us_homelab1.hl"
+        "logs-fluentbit.*-us_homelab1.hl"
       ],
       "privileges": [
         "auto_configure",

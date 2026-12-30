@@ -67,10 +67,12 @@ is up; it fails and retries every 30 s until Elasticsearch answers. Every step i
      `logs-fluentbit.commands@custom` (sets that policy) and index template
      `logs-fluentbit.commands` (priority 200).
    - Role `fluent-bit` (`auto_configure` + `create_doc` on `logs-fluentbit-us_homelab1.hl` and
-     `logs-fluentbit.commands-us_homelab1.hl`).
+     `logs-fluentbit.*-us_homelab1.hl`: the main stream plus any homelab dataset under
+     `fluentbit.`, e.g. `fluentbit.commands`, so a new dataset needs no image rebuild).
      The writer credential is public on purpose: logging must not depend on OpenBao, and the
-     role can only add docs to the homelab's own stream. Another site would get its own user
-     and role for its own stream.
+     role can only add docs to the homelab's own streams (any host can append to any of them,
+     but none can read or delete). The namespace is fixed so it can't write to another site's
+     streams; another site would get its own user and role.
 3. Deletes the native `fluent-bit` user that older images created (404 = already gone).
 
 The user `fluent-bit` (password `fluent-bit`, role `fluent-bit`) is in the **file realm**
