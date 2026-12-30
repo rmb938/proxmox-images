@@ -61,10 +61,18 @@ is up; it fails and retries every 30 s until Elasticsearch answers. Every step i
    - Component template `logs@custom`: the hook in Elasticsearch's built-in `logs` index
      template (`logs-*-*`) for our settings: ILM policy `logs-homelab` (the built-in `logs`
      policy never deletes), 0 replicas (one node), 2000 fields.
-   - Role `fluent-bit` (`auto_configure` + `create_doc` on `logs-fluentbit-us_homelab1.hl`).
+   - The **commands stream** (`logs-fluentbit.commands-*`, the redacted command lines users run;
+     see "Commands data stream" below): ILM policy `logs-homelab-commands` (rollover at 7 days
+     or 50 GB, delete 90 days after rollover, so docs are kept 90–97 days), component template
+     `logs-fluentbit.commands@custom` (sets that policy) and index template
+     `logs-fluentbit.commands` (priority 200).
+   - Role `fluent-bit` (`auto_configure` + `create_doc` on `logs-fluentbit-us_homelab1.hl` and
+     `logs-fluentbit.*-us_homelab1.hl`: the main stream plus any homelab dataset under
+     `fluentbit.`, e.g. `fluentbit.commands`, so a new dataset needs no image rebuild).
      The writer credential is public on purpose: logging must not depend on OpenBao, and the
-     role can only add docs to the homelab's own stream. Another site would get its own user
-     and role for its own stream.
+     role can only add docs to the homelab's own streams (any host can append to any of them,
+     but none can read or delete). The namespace is fixed so it can't write to another site's
+     streams; another site would get its own user and role.
 3. Deletes the native `fluent-bit` user that older images created (404 = already gone).
 
 The user `fluent-bit` (password `fluent-bit`, role `fluent-bit`) is in the **file realm**
@@ -115,6 +123,38 @@ rejected), `@timestamp` set at ingest if missing, and the **failure store**: doc
 fail (e.g. an object-vs-value mapping clash) go to `<stream>::failures`
 instead of being dropped. Kibana's Data Set Quality page shows both (degraded and failed docs).
 `action.auto_create_index` allows `logs-*-*`, so the first write creates the stream.
+
+## Commands data stream
+
+`logs-fluentbit.commands-us_homelab1.hl` will hold the command lines users run (audit `EXECVE`
+records, arguments redacted on the host by ansible-bootstrap-role's fluent-bit lua), apart from
+the main stream so it can have shorter retention (90 days) and tighter read access. Only
+`elastic` can read it; Claude's read-only key covers `logs-fluentbit-*`, which doesn't match it.
+Until ansible-bootstrap-role ships to it, the stream doesn't exist (the template is ready, the
+first write creates it).
+
+Its index template `logs-fluentbit.commands` copies the built-in `logs` template's
+`composed_of` (`logs@mappings`, `logs@settings`, `logs@custom`, `ecs@mappings`, as of 9.6.0)
+and adds `logs-fluentbit.commands@custom` last, so its ILM policy wins. Logsdb mode comes from
+the stream name (`logs-*-*`), the failure store from `logs@settings`, so it behaves like the
+main stream. After an Elasticsearch upgrade, compare with
+`GET _index_template/logs` and update the list if the built-in one changed.
+
+Check after a rebuild (as root, `sudo -i`; elastic password through a pipe, as above):
+
+```sh
+es="https://$(hostname -f):9200"
+ca=(--cacert /usr/local/share/ca-certificates/smallstep-homelab-prod.crt)
+# Settings a new backing index would get: lifecycle logs-homelab-commands, mode logsdb,
+# failure_store enabled true
+curl -s "${ca[@]}" -X POST \
+  --config <(printf 'user = "elastic:%s"\n' "$(</etc/elasticsearch/elastic_password)") \
+  "${es}/_index_template/_simulate_index/logs-fluentbit.commands-us_homelab1.hl?filter_path=template.settings.index.lifecycle,template.settings.index.mode,template.data_stream_options&pretty"
+# fluent-bit may write to it: "has_all_requested" : true
+curl -s "${ca[@]}" -u fluent-bit:fluent-bit -H 'Content-Type: application/json' \
+  "${es}/_security/user/_has_privileges?filter_path=has_all_requested&pretty" \
+  -d '{"index":[{"names":["logs-fluentbit.commands-us_homelab1.hl"],"privileges":["create_doc","auto_configure"]}]}'
+```
 
 ## Config
 
