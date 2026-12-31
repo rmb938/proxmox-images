@@ -14,9 +14,29 @@
 # End Cloud Init Scripts
 
 # Start HAProxy
+# Not `ppa:`: that asks the Launchpad API for the key (10 s timeout), which times out now and then.
+# Fingerprint 3D65 3970 FBAB 0A89 0E4E 4E9A 0F14 D8B0 CF4E FE96 (in the URL), as the Launchpad API's
+# `signing_key_fingerprint` for ~vbernat/haproxy-3.2 lists it. Re-check both on a branch change or a
+# hash mismatch.
+- name: HAProxy PPA keyring
+  ansible.builtin.get_url:
+    url: "https://keyserver.ubuntu.com/pks/lookup?op=get&options=mr&search=0x3D653970FBAB0A890E4E4E9A0F14D8B0CF4EFE96"
+    dest: /usr/share/keyrings/vbernat-haproxy.asc
+    checksum: sha256:3f346cadc74b6b6c6188bf0e17ac693324d2fd6787465ded43835c39b1e4ca74
+    mode: "0644"
+    timeout: 30
+  register: haproxy_ppa_keyring
+  until: haproxy_ppa_keyring is succeeded
+  retries: 5
+  delay: 10
+
 - name: Add HAProxy PPA
   ansible.builtin.apt_repository:
-    repo: "ppa:vbernat/haproxy-{{ haproxy_branch }}"
+    repo: >-
+      deb [signed-by=/usr/share/keyrings/vbernat-haproxy.asc]
+      https://ppa.launchpadcontent.net/vbernat/haproxy-{{ haproxy_branch }}/ubuntu
+      {{ ansible_distribution_release }} main
+    filename: "vbernat-haproxy-{{ haproxy_branch }}"
     state: present
 
 # The PPA keeps only the latest build of a branch, so pin the branch, not the
