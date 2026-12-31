@@ -43,6 +43,13 @@
     dest: /etc/systemd/system/consul.service.d/50_step-certs.conf
     mode: "0644"
 
+# Servers have no connect_ca.crt: drop the application role's start condition on it.
+- name: Consul systemd server conditions drop-in
+  ansible.builtin.template:
+    src: etc/systemd/system/consul.service.d/server-conditions.conf
+    dest: /etc/systemd/system/consul.service.d/server-conditions.conf
+    mode: "0644"
+
 - name: Reload systemd
   ansible.builtin.systemd_service:
     daemon_reload: true
