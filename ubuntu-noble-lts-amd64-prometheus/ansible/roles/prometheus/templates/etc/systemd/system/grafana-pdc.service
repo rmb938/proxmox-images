@@ -12,8 +12,9 @@ Type=simple
 User=grafana-pdc
 Group=grafana-pdc
 EnvironmentFile=/etc/grafana-pdc/env
+# The agent reads its token from GCLOUD_PDC_SIGNING_TOKEN (env file). Never pass it with -token:
+# argv is in `ps` for every user and in journald's _CMDLINE, which fluent-bit ships to ES.
 ExecStart=/usr/local/bin/grafana-pdc \
-  -token ${GRAFANA_PDC_TOKEN} \
   -cluster prod-us-central-0 \
   -gcloud-hosted-grafana-id ${GRAFANA_PDC_GRAFANA_ID} \
   -ssh-flag="-o PermitRemoteOpen=${HOSTNAME}:9090"
