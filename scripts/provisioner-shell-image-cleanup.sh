@@ -27,5 +27,13 @@ sudo truncate -s 0 /etc/machine-id /var/lib/dbus/machine-id
 # credentials such as the OpenBao seal key); each clone makes its own on first use.
 sudo rm -f /var/lib/systemd/credential.secret
 
+# Empty the build VM's audit log, or each clone ships it under its own name on
+# first boot. Stop auditd first: otherwise the build VM's shutdown (after this
+# script) is written to the log again. Until the build VM powers off, the kernel
+# logs audit events to its journal instead.
+sudo systemctl stop auditd
+sudo rm -f /var/log/audit/audit.log.*
+sudo truncate -s 0 /var/log/audit/audit.log
+
 # No longer packer.
 sudo rm /var/tmp/packer
