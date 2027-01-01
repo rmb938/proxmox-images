@@ -181,7 +181,9 @@ this VM's `host.name`. It runs as a systemd `DynamicUser` with no capabilities.
   `LoadCredential`). The client must present a cert that chains to the step-ca root
   (`tls.verify_client_cert`); OPNsense uses its ACME cert from step-ca. Any step-ca cert
   passes, so the VM firewall (6514 from OPNsense only, in `tf_proxmox`) is what limits who can
-  send.
+  send. OPNsense's syslog-ng sends only its leaf cert (no intermediate), so `tls.ca_file` is
+  `certs/client-ca.crt` = step root + the intermediate(s) from fluent-bit-opnsense's own step
+  cert, written by `fluent-bit-opnsense-client-ca` after each new cert or rekey.
 - **Routing:** only programs `filterlog` and `audit` are kept (others are dropped), then
   `rewrite_tag` → `opnsense.filterlog` / `opnsense.audit`. `opnsense.lua` builds each record:
   filterlog = only the raw line in `message` (for the pfSense pipeline), audit = the fields
@@ -210,6 +212,8 @@ curl -s --cacert /usr/local/share/ca-certificates/smallstep-homelab-prod.crt \
   "https://$(hostname -f):9200/_security/_authenticate"
 # No client cert: the handshake fails ("peer did not return a certificate" in the journal)
 openssl s_client -connect "$(hostname -f):6514" -CAfile /usr/local/share/ca-certificates/smallstep-homelab-prod.crt </dev/null
+# Client CA bundle: 2 certs (root + intermediate)
+grep -c 'BEGIN CERTIFICATE' /etc/fluent-bit-opnsense/certs/client-ca.crt
 journalctl -u fluent-bit-opnsense -n 20
 ```
 

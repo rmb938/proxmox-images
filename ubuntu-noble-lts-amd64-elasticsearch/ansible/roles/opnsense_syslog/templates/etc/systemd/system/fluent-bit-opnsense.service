@@ -17,6 +17,8 @@ EnvironmentFile=/etc/fluent-bit-opnsense/es.env
 # The step cert and key (root-only files), copied for this service into $CREDENTIALS_DIRECTORY.
 LoadCredential=tls.crt:/etc/fluent-bit-opnsense/certs/fluent-bit.crt
 LoadCredential=tls.key:/etc/fluent-bit-opnsense/certs/fluent-bit.key
+# Root + intermediate (fluent-bit-opnsense-client-ca), for checking OPNsense's client cert.
+LoadCredential=client-ca.crt:/etc/fluent-bit-opnsense/certs/client-ca.crt
 ExecStartPre=/opt/fluent-bit/bin/fluent-bit --dry-run -c /etc/fluent-bit-opnsense/fluent-bit.conf
 ExecStart=/opt/fluent-bit/bin/fluent-bit -c /etc/fluent-bit-opnsense/fluent-bit.conf
 Restart=always

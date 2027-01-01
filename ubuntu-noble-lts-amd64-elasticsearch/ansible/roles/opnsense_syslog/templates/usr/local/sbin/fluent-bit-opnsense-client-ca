@@ -1,0 +1,28 @@
+#!/bin/bash
+# {{ ansible_managed }}
+# Writes the CA bundle fluent-bit-opnsense checks client certs with: the step root plus the
+# intermediate(s). OPNsense's syslog-ng sends only its leaf cert (opnsense/core's
+# generate_certs.php writes no chain), so with the root alone the chain can't be built.
+# The intermediates come from fluent-bit-opnsense's own step cert (step writes leaf + chain),
+# so the bundle follows an intermediate change at the next cert or rekey. Run by
+# fluent-bit-opnsense-step-certs.service and fluent-bit-opnsense-cert-rekey, before the
+# service (re)starts: LoadCredential copies it only at start.
+
+set -euo pipefail
+
+certs=/etc/fluent-bit-opnsense/certs
+root=/usr/local/share/ca-certificates/smallstep-homelab-prod.crt
+
+# Every certificate block after the first (the leaf).
+chain=$(awk '/-----BEGIN CERTIFICATE-----/ { n++ } n > 1' "${certs}/fluent-bit.crt")
+if [[ -z "${chain}" ]]; then
+  echo "No intermediate in ${certs}/fluent-bit.crt" >&2
+  exit 1
+fi
+
+tmp=$(mktemp "${certs}/client-ca.crt.XXXXXX")
+{
+  cat "${root}"
+  printf '%s\n' "${chain}"
+} >"${tmp}"
+mv "${tmp}" "${certs}/client-ca.crt"
