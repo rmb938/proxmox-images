@@ -4,6 +4,8 @@
   roles:
     - elasticsearch
     - kibana
+    # After kibana: its step cert job waits for Kibana's (http-01 on :80).
+    - opnsense_syslog
   vars:
     is_packer: true
     step_ca_url: "https://step-ca.us-homelab1.hl.rmb938.me"

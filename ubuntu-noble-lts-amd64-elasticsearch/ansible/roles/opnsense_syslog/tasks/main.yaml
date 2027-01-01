@@ -1,0 +1,103 @@
+---
+# OPNsense's remote syslog (filterlog + audit, RFC 5424 over TLS on 6514) into the
+# logs-pfsense.log and logs-opnsense.audit streams, through a second fluent-bit
+# (fluent-bit-opnsense.service, same binary as the host's) that writes as the file realm user
+# opnsense-syslog. Needs the elasticsearch role (cloud-init script dirs, file realm,
+# step root) and runs after the kibana role (cert order, see the step certs unit).
+
+# Start config
+- name: Create the fluent-bit-opnsense config dir
+  ansible.builtin.file:
+    path: /etc/fluent-bit-opnsense
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+# Root-only: step writes the cert and key here; the service reads them via LoadCredential.
+- name: Create the fluent-bit-opnsense certificates dir
+  ansible.builtin.file:
+    path: /etc/fluent-bit-opnsense/certs
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Fluent-bit-opnsense config
+  ansible.builtin.template:
+    src: etc/fluent-bit-opnsense/fluent-bit.conf
+    dest: /etc/fluent-bit-opnsense/fluent-bit.conf
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Fluent-bit-opnsense parsers and lua
+  ansible.builtin.copy:
+    src: "etc/fluent-bit-opnsense/{{ item }}"
+    dest: "/etc/fluent-bit-opnsense/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  with_items:
+    - parsers.conf
+    - opnsense.lua
+
+# es.env doesn't exist yet (30_opnsense_syslog.sh makes it on first boot), so check with a
+# stand-in password.
+- name: Check the fluent-bit-opnsense config
+  ansible.builtin.command: >-
+    /opt/fluent-bit/bin/fluent-bit --dry-run -c /etc/fluent-bit-opnsense/fluent-bit.conf
+  environment:
+    ES_PASSWORD: dry-run
+    CREDENTIALS_DIRECTORY: /etc/fluent-bit-opnsense/certs
+  changed_when: false
+# End config
+
+# Start Cloud Init Scripts
+# custom-per-boot/30: file realm user + password; per-boot/99_opnsense_syslog.sh starts it.
+- name: Fluent-bit-opnsense Cloud Init scripts
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/var/lib/cloud/scripts/{{ item | dirname | basename }}/{{ item | basename }}"
+    mode: "0755"
+    owner: root
+    group: root
+  with_fileglob:
+    - ../files/var/lib/cloud/scripts/per-boot/*.sh
+    - ../files/var/lib/cloud/scripts/custom-per-boot/*.sh
+# End Cloud Init Scripts
+
+# Start certificates
+- name: Fluent-bit-opnsense step certs systemd
+  ansible.builtin.template:
+    src: etc/systemd/system/fluent-bit-opnsense-step-certs.service
+    dest: /etc/systemd/system/fluent-bit-opnsense-step-certs.service
+    mode: "0644"
+
+- name: Fluent-bit-opnsense cert rekey script
+  ansible.builtin.template:
+    src: usr/local/sbin/fluent-bit-opnsense-cert-rekey
+    dest: /usr/local/sbin/fluent-bit-opnsense-cert-rekey
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Cron to renew fluent-bit-opnsense certificates
+  ansible.builtin.cron:
+    name: "renew fluent-bit-opnsense certificates"
+    special_time: "hourly"
+    job: /usr/local/sbin/fluent-bit-opnsense-cert-rekey
+    state: present
+# End certificates
+
+# Start systemd
+- name: Fluent-bit-opnsense systemd
+  ansible.builtin.template:
+    src: etc/systemd/system/fluent-bit-opnsense.service
+    dest: /etc/systemd/system/fluent-bit-opnsense.service
+    mode: "0644"
+
+- name: Reload systemd
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+# End systemd
