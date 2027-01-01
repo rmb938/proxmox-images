@@ -123,8 +123,9 @@
 
 # Start setup
 # Run on every boot by elasticsearch-setup.service: elastic password file, ILM policies,
-# logs@custom component template, the commands stream's component + index template,
-# fluent-bit role (and deletes the old native fluent-bit user).
+# logs@custom component template, the commands stream's component + index template, the
+# OPNsense (logs-pfsense.log) pipelines + component + index template, opnsense-syslog and
+# fluent-bit roles (and deletes the old native fluent-bit user).
 - name: Elasticsearch setup script
   ansible.builtin.copy:
     src: usr/local/sbin/elasticsearch-setup
@@ -150,6 +151,17 @@
     mode: "0644"
   with_fileglob:
     - ../files/usr/local/share/elasticsearch-setup/*.json
+
+# Elastic's pfSense integration pipelines (OPNsense filterlog), vendored with their license
+# and provenance README; see that README. No trailing / on src: copy the directory itself.
+- name: Elasticsearch setup pfSense pipelines
+  ansible.builtin.copy:
+    src: usr/local/share/elasticsearch-setup/pfsense-1.25.5
+    dest: /usr/local/share/elasticsearch-setup/
+    owner: root
+    group: root
+    mode: "0644"
+    directory_mode: "0755"
 
 - name: Elasticsearch single-node replicas script
   ansible.builtin.copy:

@@ -1,0 +1,14 @@
+{
+  "indices": [
+    {
+      "names": [
+        "logs-pfsense.log-us_homelab1.hl",
+        "logs-opnsense.audit-us_homelab1.hl"
+      ],
+      "privileges": [
+        "auto_configure",
+        "create_doc"
+      ]
+    }
+  ]
+}

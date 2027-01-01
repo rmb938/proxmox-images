@@ -1,0 +1,35 @@
+{
+  "description": "OPNsense syslog (logs-pfsense.log-*): our settings, then Elastic's pfSense pipeline, then the built-in logs default pipeline",
+  "processors": [
+    {
+      "set": {
+        "field": "event.module",
+        "value": "pfsense"
+      }
+    },
+    {
+      "set": {
+        "field": "event.dataset",
+        "value": "pfsense.log"
+      }
+    },
+    {
+      "set": {
+        "description": "What Elastic Agent's internal_networks option would set. RFC 1918 + ULA, and our HE IPv6 /48 (every VLAN's v6 prefix). The pfSense pipeline removes _tmp.",
+        "field": "_tmp.internal_networks",
+        "value": ["private", "2001:470:c14c::/48"]
+      }
+    },
+    {
+      "pipeline": {
+        "name": "logs-pfsense.log-1.25.5"
+      }
+    },
+    {
+      "pipeline": {
+        "description": "The index.default_pipeline this replaces (from logs@settings): @timestamp fallback and the logs@custom hook",
+        "name": "logs@default-pipeline"
+      }
+    }
+  ]
+}
