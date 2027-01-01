@@ -15,6 +15,8 @@ Nothing VM-specific is baked in. On every boot (cloud-init per-boot):
      a 1 GiB LV at `/var/lib/kibana`, then the rest at `/var/lib/elasticsearch`.
    - `10_keystore.sh`: creates `/etc/elasticsearch/elasticsearch.keystore` on first boot.
    - `20_kibana.sh`: builds Kibana's keystore (below).
+   - `30_opnsense_syslog.sh`: the file realm user `opnsense-syslog` and its password (see
+     "OPNsense syslog input").
 3. `99_elasticsearch.sh`: starts `elasticsearch.service`, which pulls in
    `elasticsearch-step-certs.service` (first boot only: step cert for `${HOSTNAME}` via the
    RA's ACME http-01, into `/etc/elasticsearch/certs/`). An hourly cron rekeys it against
@@ -24,6 +26,10 @@ Nothing VM-specific is baked in. On every boot (cloud-init per-boot):
 4. `99_kibana.sh`: starts `kibana.service`, which pulls in `kibana-step-certs.service` (its
    own step cert for the same name, after Elasticsearch's since both use :80 for http-01). An
    hourly cron (`kibana-cert-rekey`) rekeys it and restarts Kibana when it changed.
+5. `99_opnsense_syslog.sh`: starts `fluent-bit-opnsense.service`, which pulls in
+   `fluent-bit-opnsense-step-certs.service` (its own step cert for the same name, after
+   Kibana's). An hourly cron (`fluent-bit-opnsense-cert-rekey`) rekeys it and restarts the
+   service when it changed.
 
 All these units restart forever until their dependencies are reachable.
 
@@ -73,8 +79,8 @@ is up; it fails and retries every 30 s until Elasticsearch answers. Every step i
      `logs-pfsense.log` (priority 200).
    - Role `opnsense-syslog` (`auto_configure` + `create_doc` on `logs-pfsense.log-us_homelab1.hl`
      and `logs-opnsense.audit-us_homelab1.hl`). Not part of the public `fluent-bit` role, so
-     other hosts can't add fake firewall or audit entries; it's for a user local to this host
-     (not added yet).
+     other hosts can't add fake firewall or audit entries; only the file realm user
+     `opnsense-syslog` on this host has it (see "OPNsense syslog input").
    - Role `fluent-bit` (`auto_configure` + `create_doc` on `logs-fluentbit-us_homelab1.hl` and
      `logs-fluentbit.*-us_homelab1.hl`: the main stream plus any homelab dataset under
      `fluentbit.`, e.g. `fluentbit.commands`, so a new dataset needs no image rebuild).
@@ -135,8 +141,8 @@ instead of being dropped. Kibana's Data Set Quality page shows both (degraded an
 
 ## OPNsense data streams
 
-OPNsense will send its syslog here over TLS, to a fluent-bit `syslog` input on this host (not yet
-added), which routes by program:
+OPNsense sends its syslog here over TLS, to `fluent-bit-opnsense` on this host (see "OPNsense
+syslog input"), which routes by program:
 
 - `filterlog` (firewall rule hits) → `logs-pfsense.log-us_homelab1.hl`, with the raw syslog line
   in `message`. Its index template sets `index.default_pipeline` to `logs-pfsense.log-homelab`,
@@ -156,10 +162,56 @@ added), which routes by program:
   The geoip processors tag every doc `_geoip_database_unavailable_*`: the geoip downloader is
   off (`ingest.geoip.downloader.enabled: false`), so there are no databases. Harmless.
 - `audit` (OPNsense's own audit log) → `logs-opnsense.audit-us_homelab1.hl`, fields from the
-  RFC 5424 header only. The built-in `logs` template and `logs@custom` cover it; nothing here.
+  RFC 5424 header only (`log.syslog.*`, `host.name`, `message`, the raw line in
+  `event.original`). The built-in `logs` template and `logs@custom` cover it; nothing here.
 
 Both use ILM policy `logs-homelab` (365 days) and the failure store, like the main stream. Only
 role `opnsense-syslog` can write to them (see Setup).
+
+## OPNsense syslog input
+
+A second fluent-bit, `fluent-bit-opnsense.service` (same binary as the host's, config in
+`/etc/fluent-bit-opnsense/`), not the host's own: the host's es output and filters match every
+tag, so OPNsense's lines would also land in the public `logs-fluentbit` stream, stamped with
+this VM's `host.name`. It runs as a systemd `DynamicUser` with no capabilities.
+
+- **Input:** `syslog`, TCP **6514** with TLS (RFC 5425), newline framing (what syslog-ng's
+  `network()` sends over TLS), RFC 5424 lines. Server cert: its own step cert for `${HOSTNAME}`
+  in `/etc/fluent-bit-opnsense/certs/` (root-only; the service gets it through
+  `LoadCredential`). The client must present a cert that chains to the step-ca root
+  (`tls.verify_client_cert`); OPNsense uses its ACME cert from step-ca. Any step-ca cert
+  passes, so the VM firewall (6514 from OPNsense only, in `tf_proxmox`) is what limits who can
+  send.
+- **Routing:** only programs `filterlog` and `audit` are kept (others are dropped), then
+  `rewrite_tag` → `opnsense.filterlog` / `opnsense.audit`. `opnsense.lua` builds each record:
+  filterlog = only the raw line in `message` (for the pfSense pipeline), audit = the fields
+  above. Both set the record time from the line's RFC 3339 timestamp, with or without
+  fractional seconds (fluent-bit's own parser needs them).
+- **Outputs:** one es output per stream, as user `opnsense-syslog`, otherwise the host's es
+  output settings (retry forever, drop permanent 4xx). Buffering is in memory: if
+  Elasticsearch is down long enough to fill it, the input pauses and OPNsense's syslog-ng
+  queues (and at its limit drops) lines.
+- **User:** `opnsense-syslog` (role `opnsense-syslog`) in the **file realm**, like `fluent-bit`,
+  but with a random password that `30_opnsense_syslog.sh` makes on first boot (and on any boot
+  where the password file or the user is missing). It never leaves the VM:
+  `/etc/fluent-bit-opnsense/es.env` (root 0600), read by systemd as the unit's
+  `EnvironmentFile`. Both files are on the root disk, so a new root disk gets a new password.
+- **Metrics:** `http://<host>:2021/api/v2/metrics/prometheus` (the host's fluent-bit has 2020),
+  e.g. `fluentbit_output_dropped_records_total{name="elasticsearch-pfsense"}`. Not scraped yet.
+
+Check after a rebuild (as root, `sudo -i`):
+
+```sh
+systemctl status fluent-bit-opnsense-step-certs.service fluent-bit-opnsense.service
+ss -tlnp | grep -E ':(6514|2021) '
+# Realm "default_file", roles ["opnsense-syslog"]; password through a pipe, not argv
+curl -s --cacert /usr/local/share/ca-certificates/smallstep-homelab-prod.crt \
+  --config <(printf 'user = "opnsense-syslog:%s"\n' "$(sed -n 's/^ES_PASSWORD=//p' /etc/fluent-bit-opnsense/es.env)") \
+  "https://$(hostname -f):9200/_security/_authenticate"
+# No client cert: the handshake fails ("peer did not return a certificate" in the journal)
+openssl s_client -connect "$(hostname -f):6514" -CAfile /usr/local/share/ca-certificates/smallstep-homelab-prod.crt </dev/null
+journalctl -u fluent-bit-opnsense -n 20
+```
 
 ## Commands data stream
 

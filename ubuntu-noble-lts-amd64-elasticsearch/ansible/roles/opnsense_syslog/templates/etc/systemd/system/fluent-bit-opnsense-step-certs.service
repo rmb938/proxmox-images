@@ -1,0 +1,26 @@
+# {{ ansible_managed }}
+
+[Unit]
+Description="Generate Step CA certificates for fluent-bit-opnsense"
+
+Requires=network-online.target
+
+# After Elasticsearch's and Kibana's: all three answer the http-01 challenge on :80, one at
+# a time. 99_opnsense_syslog.sh runs after 99_kibana.sh, so Kibana's job is already queued.
+After=network-online.target elasticsearch-step-certs.service kibana-step-certs.service
+ConditionFileNotEmpty=!/etc/fluent-bit-opnsense/certs/fluent-bit.crt
+# Keep retrying until step-ca is reachable (no startup order).
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+
+# HOSTNAME is set by the per-boot 00_hostname_env.sh; started via fluent-bit-opnsense.service
+# from 99_opnsense_syslog.sh. The files stay root-only: the service gets them through
+# LoadCredential.
+ExecStart=/usr/bin/step ca certificate ${HOSTNAME} /etc/fluent-bit-opnsense/certs/fluent-bit.crt /etc/fluent-bit-opnsense/certs/fluent-bit.key --kty EC --crv P-384 --ca-url {{ step_ra_acme_url }} --root /usr/local/share/ca-certificates/smallstep-homelab-prod.crt
+KillMode=process
+KillSignal=SIGINT
+Restart=on-failure
+RestartSec=30

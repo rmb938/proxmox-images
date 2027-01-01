@@ -1,0 +1,28 @@
+#!/bin/bash
+# {{ ansible_managed }}
+# Hourly (cron): rekey fluent-bit-opnsense's step cert when it has under 30 days left, and
+# restart the service if it changed (fluent-bit reads its TLS files only at start, and
+# LoadCredential copies them only then). OPNsense's syslog-ng reconnects by itself.
+# Rekey needs to happen against the CA, RA's don't support rekey
+# https://smallstep.com/docs/step-ca/registration-authority-ra-mode/#stepcas-limitations
+
+set -euo pipefail
+
+cert=/etc/fluent-bit-opnsense/certs/fluent-bit.crt
+key=/etc/fluent-bit-opnsense/certs/fluent-bit.key
+
+# First boot: no cert until fluent-bit-opnsense-step-certs.service gets one.
+if [[ ! -s "${cert}" ]]; then
+  exit 0
+fi
+
+before=$(sha256sum "${cert}")
+step ca rekey "${cert}" "${key}" \
+  --kty EC --crv P-384 \
+  --ca-url {{ step_ca_url }} \
+  --root /usr/local/share/ca-certificates/smallstep-homelab-prod.crt \
+  --force --expires-in 720h
+
+if [[ "$(sha256sum "${cert}")" != "${before}" ]]; then
+  systemctl restart fluent-bit-opnsense.service
+fi

@@ -1,0 +1,43 @@
+# {{ ansible_managed }}
+
+[Unit]
+Description=fluent-bit for OPNsense syslog (filterlog, audit) to Elasticsearch
+Documentation=https://docs.fluentbit.io/manual/
+Requires=fluent-bit-opnsense-step-certs.service
+Wants=network-online.target
+After=network-online.target fluent-bit-opnsense-step-certs.service
+# Retry forever, like the other units here (e.g. a cert missing after a failed rekey).
+StartLimitIntervalSec=0
+
+[Service]
+# Its own user, made at start: it can't read the host fluent-bit's files or Elasticsearch's.
+DynamicUser=yes
+# ES_PASSWORD for user opnsense-syslog (from 30_opnsense_syslog.sh). systemd reads it as root.
+EnvironmentFile=/etc/fluent-bit-opnsense/es.env
+# The step cert and key (root-only files), copied for this service into $CREDENTIALS_DIRECTORY.
+LoadCredential=tls.crt:/etc/fluent-bit-opnsense/certs/fluent-bit.crt
+LoadCredential=tls.key:/etc/fluent-bit-opnsense/certs/fluent-bit.key
+ExecStartPre=/opt/fluent-bit/bin/fluent-bit --dry-run -c /etc/fluent-bit-opnsense/fluent-bit.conf
+ExecStart=/opt/fluent-bit/bin/fluent-bit -c /etc/fluent-bit-opnsense/fluent-bit.conf
+Restart=always
+RestartSec=10
+
+# Ports 6514 and 2021 are unprivileged; it needs no capabilities.
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+# No MemoryDenyWriteExecute: LuaJIT (the lua filter) writes and runs machine code.
+
+# No [Install]: not enabled. The per-boot 99_opnsense_syslog.sh starts it, once the user and
+# password exist.
