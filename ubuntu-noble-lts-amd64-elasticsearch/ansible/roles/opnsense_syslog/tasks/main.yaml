@@ -82,6 +82,14 @@
     group: root
     mode: "0755"
 
+- name: Fluent-bit-opnsense client CA bundle script
+  ansible.builtin.template:
+    src: usr/local/sbin/fluent-bit-opnsense-client-ca
+    dest: /usr/local/sbin/fluent-bit-opnsense-client-ca
+    owner: root
+    group: root
+    mode: "0755"
+
 - name: Cron to renew fluent-bit-opnsense certificates
   ansible.builtin.cron:
     name: "renew fluent-bit-opnsense certificates"

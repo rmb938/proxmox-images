@@ -24,5 +24,6 @@ step ca rekey "${cert}" "${key}" \
   --force --expires-in 720h
 
 if [[ "$(sha256sum "${cert}")" != "${before}" ]]; then
+  /usr/local/sbin/fluent-bit-opnsense-client-ca
   systemctl restart fluent-bit-opnsense.service
 fi
