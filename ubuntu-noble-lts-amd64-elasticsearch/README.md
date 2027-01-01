@@ -66,6 +66,15 @@ is up; it fails and retries every 30 s until Elasticsearch answers. Every step i
      or 50 GB, delete 90 days after rollover, so docs are kept 90–97 days), component template
      `logs-fluentbit.commands@custom` (sets that policy) and index template
      `logs-fluentbit.commands` (priority 200).
+   - The **OPNsense firewall stream** (`logs-pfsense.log-*`; see "OPNsense data streams"
+     below): Elastic's pfSense integration ingest pipelines `logs-pfsense.log-1.25.5[-<part>]`,
+     our pipeline `logs-pfsense.log-homelab` in front of them, component template
+     `logs-pfsense.log@custom` (sets it as `index.default_pipeline`) and index template
+     `logs-pfsense.log` (priority 200).
+   - Role `opnsense-syslog` (`auto_configure` + `create_doc` on `logs-pfsense.log-us_homelab1.hl`
+     and `logs-opnsense.audit-us_homelab1.hl`). Not part of the public `fluent-bit` role, so
+     other hosts can't add fake firewall or audit entries; it's for a user local to this host
+     (not added yet).
    - Role `fluent-bit` (`auto_configure` + `create_doc` on `logs-fluentbit-us_homelab1.hl` and
      `logs-fluentbit.*-us_homelab1.hl`: the main stream plus any homelab dataset under
      `fluentbit.`, e.g. `fluentbit.commands`, so a new dataset needs no image rebuild).
@@ -123,6 +132,34 @@ rejected), `@timestamp` set at ingest if missing, and the **failure store**: doc
 fail (e.g. an object-vs-value mapping clash) go to `<stream>::failures`
 instead of being dropped. Kibana's Data Set Quality page shows both (degraded and failed docs).
 `action.auto_create_index` allows `logs-*-*`, so the first write creates the stream.
+
+## OPNsense data streams
+
+OPNsense will send its syslog here over TLS, to a fluent-bit `syslog` input on this host (not yet
+added), which routes by program:
+
+- `filterlog` (firewall rule hits) → `logs-pfsense.log-us_homelab1.hl`, with the raw syslog line
+  in `message`. Its index template sets `index.default_pipeline` to `logs-pfsense.log-homelab`,
+  which sets `event.module` / `event.dataset` and the internal networks for
+  `network.direction` (RFC 1918 + ULA, and our HE IPv6 /48), runs Elastic's pfSense pipeline
+  (it parses OPNsense too: ECS `source.*`, `destination.*`, `event.action` pass/block,
+  `rule.id`, `observer.ingress.interface.name`, ...), then the built-in `logs@default-pipeline`
+  that the template's own setting replaces. Elastic's pipeline drops lines from programs it
+  doesn't know, so only send it those.
+  The image build downloads the integration from Elastic's package registry
+  (`https://epr.elastic.co/epr/pfsense/pfsense-<version>.zip`, what Fleet installs). It pins
+  the zip by sha256 and checks Elastic's signature (`.zip.sig`, the same key as the apt repo),
+  then applies our patches, if any (`ansible/roles/elasticsearch/files/pfsense-patches/`, no
+  fuzz: a patch that no longer applies fails the build). It keeps only the pipelines and the
+  license (**Elastic License 2.0**), in `/usr/local/share/elasticsearch-setup/pfsense-<version>/`.
+  To upgrade, bump `elastic_pfsense_version` + `elastic_pfsense_sha256` in `ansible/site.yaml`.
+  The geoip processors tag every doc `_geoip_database_unavailable_*`: the geoip downloader is
+  off (`ingest.geoip.downloader.enabled: false`), so there are no databases. Harmless.
+- `audit` (OPNsense's own audit log) → `logs-opnsense.audit-us_homelab1.hl`, fields from the
+  RFC 5424 header only. The built-in `logs` template and `logs@custom` cover it; nothing here.
+
+Both use ILM policy `logs-homelab` (365 days) and the failure store, like the main stream. Only
+role `opnsense-syslog` can write to them (see Setup).
 
 ## Commands data stream
 

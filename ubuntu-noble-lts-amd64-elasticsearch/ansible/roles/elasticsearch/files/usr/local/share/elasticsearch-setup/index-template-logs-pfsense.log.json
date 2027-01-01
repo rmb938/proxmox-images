@@ -1,0 +1,13 @@
+{
+  "index_patterns": ["logs-pfsense.log-*"],
+  "priority": 200,
+  "data_stream": {},
+  "composed_of": [
+    "logs@mappings",
+    "logs@settings",
+    "logs@custom",
+    "ecs@mappings",
+    "logs-pfsense.log@custom"
+  ],
+  "allow_auto_create": true
+}

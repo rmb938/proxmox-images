@@ -12,3 +12,10 @@
     # From the Elastic 9.x apt repo; apt checks the package against the repo's signed
     # index. Kibana uses the same version.
     elasticsearch_version: "9.6.0"
+
+    # Elastic's pfSense integration (ingest pipelines for OPNsense's filterlog), from
+    # https://epr.elastic.co/package/pfsense/<version>/ (its `download`). The sha256 pins
+    # the zip; the build also checks Elastic's signature (.zip.sig). To upgrade: bump both,
+    # and move or fix any patches in roles/elasticsearch/files/pfsense-patches/<version>/.
+    elastic_pfsense_version: "1.25.5"
+    elastic_pfsense_sha256: "609ac5b4cd0e56493fec82cbef470470badbc684ac4cd65bad31cbe26e3a5f5c"

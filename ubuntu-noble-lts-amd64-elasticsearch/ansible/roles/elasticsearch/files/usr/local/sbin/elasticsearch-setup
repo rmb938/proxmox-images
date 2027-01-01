@@ -77,6 +77,46 @@ put /_component_template/logs@custom component-template-logs-custom.json
 put /_ilm/policy/logs-homelab-commands ilm-logs-homelab-commands.json
 put /_component_template/logs-fluentbit.commands@custom component-template-logs-fluentbit.commands-custom.json
 put /_index_template/logs-fluentbit.commands index-template-logs-fluentbit.commands.json
+
+# OPNsense syslog. filterlog goes to logs-pfsense.log-*, parsed by Elastic's pfSense
+# integration pipelines (Elastic License 2.0), which the image build downloads, verifies and
+# patches into pfsense-<version>/; the image has exactly one. As Fleet does, name them
+# logs-pfsense.log-<version>[-<file>] and render the `{{ IngestPipeline "<file>" }}`
+# references to those names. The sub-pipelines go first, so the default pipeline that calls
+# them is never live without them. Old versions' pipelines are left behind; nothing calls them.
+# OPNsense's audit log goes to logs-opnsense.audit-*, which the built-in logs template and
+# logs@custom already cover, so it needs nothing here.
+pfsense_dirs=("${bodies}"/pfsense-*/)
+if [[ ${#pfsense_dirs[@]} -ne 1 || ! -f "${pfsense_dirs[0]}default.yml" ]]; then
+  echo "Expected exactly one ${bodies}/pfsense-<version>/ with a default.yml" >&2
+  exit 1
+fi
+pfsense_dir=${pfsense_dirs[0]%/}
+pfsense_version=${pfsense_dir##*/pfsense-}
+pfsense_pipeline="logs-pfsense.log-${pfsense_version}"
+put_pfsense_pipeline() {
+  echo "PUT /_ingest/pipeline/${1}"
+  sed -E "s/\{\{ IngestPipeline \"([a-z-]+)\" \}\}/${pfsense_pipeline}-\1/" "${2}" |
+    es --fail-with-body --request PUT --header 'Content-Type: application/yaml' \
+      --data-binary @- "${url}/_ingest/pipeline/${1}"
+  echo
+}
+for file in "${pfsense_dir}"/*.yml; do
+  name=$(basename "${file}" .yml)
+  if [[ "${name}" != default ]]; then
+    put_pfsense_pipeline "${pfsense_pipeline}-${name}" "${file}"
+  fi
+done
+put_pfsense_pipeline "${pfsense_pipeline}" "${pfsense_dir}/default.yml"
+# Ours: internal networks and event.dataset, then the pipeline above. The index template's
+# default_pipeline (set in its @custom component) points here.
+put /_ingest/pipeline/logs-pfsense.log-homelab pipeline-logs-pfsense.log-homelab.json
+put /_component_template/logs-pfsense.log@custom component-template-logs-pfsense.log-custom.json
+put /_index_template/logs-pfsense.log index-template-logs-pfsense.log.json
+# The writer for both OPNsense streams. Not the public fluent-bit role: any host could then
+# append fake firewall or audit entries. Only a user local to this host gets it.
+put /_security/role/opnsense-syslog role-opnsense-syslog.json
+
 put /_security/role/fluent-bit role-fluent-bit.json
 
 # The fluent-bit user is in the file realm now (set at image build, see the role). Remove
