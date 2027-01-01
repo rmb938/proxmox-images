@@ -186,9 +186,11 @@ this VM's `host.name`. It runs as a systemd `DynamicUser` with no capabilities.
   cert, written by `fluent-bit-opnsense-client-ca` after each new cert or rekey.
 - **Routing:** only programs `filterlog` and `audit` are kept (others are dropped), then
   `rewrite_tag` → `opnsense.filterlog` / `opnsense.audit`. `opnsense.lua` builds each record:
-  filterlog = only the raw line in `message` (for the pfSense pipeline), audit = the fields
-  above. Both set the record time from the line's RFC 3339 timestamp, with or without
-  fractional seconds (fluent-bit's own parser needs them).
+  filterlog = the raw line in `message` (for the pfSense pipeline), audit = the fields
+  above. Both also get `host.name` (OPNsense's hostname from the header), `service.name` (the
+  program) and `cloud.*`, like the host fluent-bit's docs, so Kibana shows them the same way.
+  Both set the record time from the line's RFC 3339 timestamp, with or without fractional
+  seconds (fluent-bit's own parser needs them).
 - **Outputs:** one es output per stream, as user `opnsense-syslog`, otherwise the host's es
   output settings (retry forever, drop permanent 4xx). Buffering is in memory: if
   Elasticsearch is down long enough to fill it, the input pauses and OPNsense's syslog-ng

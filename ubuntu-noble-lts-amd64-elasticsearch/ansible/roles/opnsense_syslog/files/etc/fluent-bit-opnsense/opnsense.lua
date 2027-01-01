@@ -53,14 +53,26 @@ local function not_nil(value)
   return value
 end
 
--- filterlog: only the raw line, in `message`. Elastic's pfSense pipeline renames it to
--- event.original and parses the header and the CSV itself (it sets @timestamp too).
-function filterlog(tag, timestamp, record)
-  return 1, rfc3339(record.time) or timestamp, {message = record.raw}
+-- What the host fluent-bit (ansible-bootstrap-role) puts on every doc, so OPNsense's show up
+-- the same way in Kibana: host.name = the sending host (OPNsense's hostname from the header),
+-- service.name = the program (like its file docs), cloud.* = where it runs (same as the
+-- index names in fluent-bit.conf).
+local function common(record, doc)
+  doc.host = {name = not_nil(record.host)}
+  doc.service = {name = not_nil(record.ident)}
+  doc.cloud = {provider = "hl", region = "us-homelab1"}
+  return doc
 end
 
--- audit: the RFC 5424 header as ECS log.syslog.*, the host that sent it, the message and the
--- raw line. No pipeline parses these.
+-- filterlog: the raw line in `message` + the common fields. Elastic's pfSense pipeline
+-- renames message to event.original and parses the header and the CSV itself (it sets
+-- @timestamp too); it leaves host.* and service.* alone.
+function filterlog(tag, timestamp, record)
+  return 1, rfc3339(record.time) or timestamp, common(record, {message = record.raw})
+end
+
+-- audit: the RFC 5424 header as ECS log.syslog.*, the common fields, the message and the raw
+-- line. No pipeline parses these.
 function audit(tag, timestamp, record)
   local syslog = {
     hostname = not_nil(record.host),
@@ -74,10 +86,9 @@ function audit(tag, timestamp, record)
     syslog.facility = {code = math.floor(pri / 8)}
     syslog.severity = {code = pri % 8}
   end
-  return 1, rfc3339(record.time) or timestamp, {
+  return 1, rfc3339(record.time) or timestamp, common(record, {
     message = record.message,
-    host = {name = not_nil(record.host)},
     log = {syslog = syslog},
     event = {original = record.raw},
-  }
+  })
 end
