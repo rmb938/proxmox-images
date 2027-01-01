@@ -22,7 +22,7 @@
     },
     {
       "pipeline": {
-        "name": "logs-pfsense.log-1.25.5"
+        "name": "logs-pfsense.log-{{ elastic_pfsense_version }}"
       }
     },
     {

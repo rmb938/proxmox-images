@@ -152,16 +152,130 @@
   with_fileglob:
     - ../files/usr/local/share/elasticsearch-setup/*.json
 
-# Elastic's pfSense integration pipelines (OPNsense filterlog), vendored with their license
-# and provenance README; see that README. No trailing / on src: copy the directory itself.
-- name: Elasticsearch setup pfSense pipelines
-  ansible.builtin.copy:
-    src: usr/local/share/elasticsearch-setup/pfsense-1.25.5
-    dest: /usr/local/share/elasticsearch-setup/
+# Templated: it names the pfSense pipeline of this elastic_pfsense_version.
+- name: Elasticsearch setup OPNsense pipeline
+  ansible.builtin.template:
+    src: usr/local/share/elasticsearch-setup/pipeline-logs-pfsense.log-homelab.json
+    dest: /usr/local/share/elasticsearch-setup/pipeline-logs-pfsense.log-homelab.json
     owner: root
     group: root
     mode: "0644"
-    directory_mode: "0755"
+
+# Start pfSense integration
+# Elastic's pfSense integration (it parses OPNsense too): its ingest pipelines parse
+# OPNsense's filterlog for logs-pfsense.log-*. Downloaded from Elastic's package registry
+# (what Fleet installs), pinned by sha256 and checked against Elastic's signature, then our
+# patches (pfsense-patches/) applied with no fuzz: a patch that no longer applies fails the
+# build. Only the pipelines and the license are kept; elasticsearch-setup PUTs them.
+- name: Install pfSense integration build tools
+  ansible.builtin.apt:
+    name:
+      - gnupg
+      - patch
+      - unzip
+
+- name: Download pfSense integration
+  ansible.builtin.get_url:
+    url: "https://epr.elastic.co/epr/pfsense/pfsense-{{ elastic_pfsense_version }}.zip"
+    dest: /tmp/pfsense.zip
+    checksum: "sha256:{{ elastic_pfsense_sha256 }}"
+    mode: "0600"
+
+- name: Download pfSense integration signature
+  ansible.builtin.get_url:
+    url: "https://epr.elastic.co/epr/pfsense/pfsense-{{ elastic_pfsense_version }}.zip.sig"
+    dest: /tmp/pfsense.zip.sig
+    mode: "0600"
+
+# Same key as the apt repo (Elastic keyring, above). VALIDSIG names the signing key's
+# fingerprint: a good signature from any other key in the file doesn't count.
+- name: Verify pfSense integration signature
+  ansible.builtin.shell: |
+    set -euo pipefail
+    home=$(mktemp -d)
+    trap 'rm -rf "${home}"' EXIT
+    gpg --batch --quiet --homedir "${home}" --import /usr/share/keyrings/elasticsearch-keyring.asc
+    status=$(gpg --batch --homedir "${home}" --status-fd 1 --verify /tmp/pfsense.zip.sig /tmp/pfsense.zip)
+    grep -q '^\[GNUPG:\] VALIDSIG 46095ACC8548582C1A2699A9D27D666CD88E42B4 ' <<<"${status}"
+  args:
+    executable: /bin/bash
+  changed_when: false
+
+- name: Extract pfSense integration
+  ansible.builtin.unarchive:
+    src: /tmp/pfsense.zip
+    dest: /tmp
+    remote_src: true
+
+- name: Create the pfSense pipelines dir
+  ansible.builtin.file:
+    path: "/usr/local/share/elasticsearch-setup/pfsense-{{ elastic_pfsense_version }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Find pfSense pipelines
+  ansible.builtin.find:
+    paths: "/tmp/pfsense-{{ elastic_pfsense_version }}/data_stream/log/elasticsearch/ingest_pipeline"
+    patterns: "*.yml"
+  register: elasticsearch_pfsense_pipelines
+
+# A new package layout must fail the build, not ship an empty pipelines dir.
+- name: Check the pfSense pipelines were found
+  ansible.builtin.assert:
+    that:
+      - elasticsearch_pfsense_pipelines.files | map(attribute='path') | map('basename') | select('equalto', 'default.yml') | list | length == 1
+    fail_msg: "No default.yml in the pfSense zip's data_stream/log/elasticsearch/ingest_pipeline"
+
+# Copied one by one so each file is root-owned 0644 whatever the zip says.
+- name: Copy pfSense pipelines and license
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/usr/local/share/elasticsearch-setup/pfsense-{{ elastic_pfsense_version }}/"
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ (elasticsearch_pfsense_pipelines.files | map(attribute='path') | sort) + ['/tmp/pfsense-' ~ elastic_pfsense_version ~ '/LICENSE.txt'] }}"
+
+- name: Create the pfSense patches dir
+  ansible.builtin.file:
+    path: /tmp/pfsense-patches
+    state: directory
+    mode: "0700"
+
+- name: Copy pfSense patches
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: /tmp/pfsense-patches/
+    mode: "0600"
+  with_fileglob:
+    - "../files/pfsense-patches/{{ elastic_pfsense_version }}/*.patch"
+
+# In name order (with_fileglob is sorted). -p1 from the pipelines dir: paths in a patch
+# look like a/firewall.yml. Any hunk that doesn't apply exactly fails the build.
+# The command, not ansible.posix.patch: that module can't set --fuzz=0 (it uses patch's
+# default fuzz of 2, which applies a patch whose context has changed).
+- name: Apply pfSense patches # noqa: command-instead-of-module
+  ansible.builtin.command: >-
+    patch --batch --forward --fuzz=0 --no-backup-if-mismatch -p1
+    -d /usr/local/share/elasticsearch-setup/pfsense-{{ elastic_pfsense_version }}
+    -i /tmp/pfsense-patches/{{ item | basename }}
+  with_fileglob:
+    - "../files/pfsense-patches/{{ elastic_pfsense_version }}/*.patch"
+  changed_when: true
+
+- name: Remove pfSense download leftovers
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /tmp/pfsense.zip
+    - /tmp/pfsense.zip.sig
+    - "/tmp/pfsense-{{ elastic_pfsense_version }}"
+    - /tmp/pfsense-patches
+# End pfSense integration
 
 - name: Elasticsearch single-node replicas script
   ansible.builtin.copy:

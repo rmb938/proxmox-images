@@ -146,10 +146,13 @@ added), which routes by program:
   `rule.id`, `observer.ingress.interface.name`, ...), then the built-in `logs@default-pipeline`
   that the template's own setting replaces. Elastic's pipeline drops lines from programs it
   doesn't know, so only send it those.
-  The pipelines are vendored unchanged in
-  `/usr/local/share/elasticsearch-setup/pfsense-<version>/`, under the **Elastic License 2.0**
-  (its text is next to them); that directory's README says where they came from and how to
-  upgrade them.
+  The image build downloads the integration from Elastic's package registry
+  (`https://epr.elastic.co/epr/pfsense/pfsense-<version>.zip`, what Fleet installs). It pins
+  the zip by sha256 and checks Elastic's signature (`.zip.sig`, the same key as the apt repo),
+  then applies our patches, if any (`ansible/roles/elasticsearch/files/pfsense-patches/`, no
+  fuzz: a patch that no longer applies fails the build). It keeps only the pipelines and the
+  license (**Elastic License 2.0**), in `/usr/local/share/elasticsearch-setup/pfsense-<version>/`.
+  To upgrade, bump `elastic_pfsense_version` + `elastic_pfsense_sha256` in `ansible/site.yaml`.
   The geoip processors tag every doc `_geoip_database_unavailable_*`: the geoip downloader is
   off (`ingest.geoip.downloader.enabled: false`), so there are no databases. Harmless.
 - `audit` (OPNsense's own audit log) → `logs-opnsense.audit-us_homelab1.hl`, fields from the
